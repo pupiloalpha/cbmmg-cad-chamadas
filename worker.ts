@@ -1,4 +1,4 @@
-import { sanitizarPayloadCadLgpd } from './src/services/lgpdSanitizer.ts';
+import { sanitizarJsonTextoRapido, extrairTotalJsonTexto } from './src/services/lgpdSanitizer.ts';
 
 interface WorkerEnv {
   ASSETS: {
@@ -54,13 +54,15 @@ const SECURITY_HEADERS_BASE: Record<string, string> = {
   'Content-Security-Policy': CSP_HEADER,
 };
 
-interface CachedJsonResult {
+interface IsolateCacheEntry {
   bodyStr: string;
-  status: number;
-  headers: Record<string, string>;
+  expiresAt: number;
+  staleUntil: number;
 }
 
-let inFlightAtivos: Promise<CachedJsonResult> | null = null;
+// Cache compartilhado por isolate (funciona também em *.workers.dev, onde caches.default não persiste)
+// Armazena apenas strings e timestamps primitivos (sem objetos de I/O compartilhados entre requests).
+const isolateCache = new Map<string, IsolateCacheEntry>();
 
 function getEdgeCache(): Cache | null {
   try {
@@ -114,6 +116,56 @@ function verificarPaisBrasil(request: CfRequest): Response | null {
   return null;
 }
 
+interface CachedJsonResult {
+  bodyStr: string;
+  status: number;
+  headers: Record<string, string>;
+}
+
+function tentarServirStale(
+  cacheKeyUrl: string,
+  edgeCache: Cache | null,
+  staleKey: Request,
+  baseHeaders: Record<string, string>,
+  motivoTag: string
+): Promise<CachedJsonResult | null> {
+  const agora = Date.now();
+  const isoEntry = isolateCache.get(cacheKeyUrl);
+  if (isoEntry && agora < isoEntry.staleUntil) {
+    return Promise.resolve({
+      bodyStr: isoEntry.bodyStr,
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        'Cache-Control': 'no-store',
+        'X-CAD-Cache': `STALE-ISOLATE-${motivoTag}`,
+      },
+    });
+  }
+  if (!edgeCache) return Promise.resolve(null);
+  return edgeCache
+    .match(staleKey)
+    .then(async (stale) => {
+      if (!stale) return null;
+      const bodyStr = await stale.text();
+      isolateCache.set(cacheKeyUrl, {
+        bodyStr,
+        expiresAt: agora + 15000,
+        staleUntil: agora + STALE_BACKUP_TTL_SEC * 1000,
+      });
+      return {
+        bodyStr,
+        status: 200,
+        headers: {
+          ...baseHeaders,
+          'Cache-Control': 'no-store',
+          'X-CAD-Cache': `STALE-EDGE-${motivoTag}`,
+        },
+      };
+    })
+    .catch(() => null);
+}
+
 async function obterDadosComCacheCompartilhado(params: {
   cacheKeyUrl: string;
   staleKeyUrl: string;
@@ -123,9 +175,10 @@ async function obterDadosComCacheCompartilhado(params: {
   browserMaxAgeSec: number;
   timeoutMs: number;
   sanitizarLgpd?: boolean;
-  enveloparPayload: (upstreamJson: any, atualizadoEm: string) => unknown;
+  enveloparTextoPayload: (sanitizedJsonText: string, atualizadoEm: string) => string;
   ctx: WorkerExecutionContext;
 }): Promise<CachedJsonResult> {
+  const agora = Date.now();
   const edgeCache = getEdgeCache();
   const cacheKey = new Request(params.cacheKeyUrl, { method: 'GET' });
   const staleKey = new Request(params.staleKeyUrl, { method: 'GET' });
@@ -135,28 +188,51 @@ async function obterDadosComCacheCompartilhado(params: {
     ...SECURITY_HEADERS_BASE,
   };
 
-  // 1. Tenta servir diretamente do Cache Compartilhado da Cloudflare
+  // 1a. Cache compartilhado no isolate (atende inclusive subdomínios *.workers.dev)
+  const isoCached = isolateCache.get(params.cacheKeyUrl);
+  if (isoCached && agora < isoCached.expiresAt) {
+    return {
+      bodyStr: isoCached.bodyStr,
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        'Cache-Control': `public, max-age=${params.browserMaxAgeSec}`,
+        'X-CAD-Cache': 'HIT-ISOLATE',
+      },
+    };
+  }
+
+  // 1b. Cache Compartilhado de Borda da Cloudflare (para domínios customizados)
   if (edgeCache) {
-    const cached = await edgeCache.match(cacheKey);
-    if (cached) {
-      const bodyStr = await cached.text();
-      return {
-        bodyStr,
-        status: 200,
-        headers: {
-          ...baseHeaders,
-          'Cache-Control': `public, max-age=${params.browserMaxAgeSec}`,
-          'X-CAD-Cache': 'HIT',
-        },
-      };
+    try {
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) {
+        const bodyStr = await cached.text();
+        isolateCache.set(params.cacheKeyUrl, {
+          bodyStr,
+          expiresAt: agora + params.edgeTtlSec * 1000,
+          staleUntil: agora + STALE_BACKUP_TTL_SEC * 1000,
+        });
+        return {
+          bodyStr,
+          status: 200,
+          headers: {
+            ...baseHeaders,
+            'Cache-Control': `public, max-age=${params.browserMaxAgeSec}`,
+            'X-CAD-Cache': 'HIT-EDGE',
+          },
+        };
+      }
+    } catch {
+      // prossegue para origem
     }
   }
 
   // 2. Busca na origem (Proxy Nginx na Oracle Cloud)
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), params.timeoutMs);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs);
 
+  try {
     const upstreamHeaders: Record<string, string> = {
       Accept: 'application/json',
       'User-Agent': 'CBMMG-Cloudflare-Edge-Cache/1.0',
@@ -170,16 +246,25 @@ async function obterDadosComCacheCompartilhado(params: {
       headers: upstreamHeaders,
       signal: controller.signal,
     });
-    clearTimeout(timer);
 
     if (upstreamResp.ok) {
-      const upstreamRaw = await upstreamResp.json();
-      const upstreamJson = params.sanitizarLgpd
-        ? sanitizarPayloadCadLgpd(upstreamRaw)
-        : upstreamRaw;
+      const rawText = (await upstreamResp.text()).trim();
+      if (!rawText || (rawText[0] !== '{' && rawText[0] !== '[')) {
+        throw new Error('Resposta da origem não é um JSON válido');
+      }
+
+      const cleanText = params.sanitizarLgpd
+        ? sanitizarJsonTextoRapido(rawText)
+        : rawText;
       const atualizadoEm = new Date().toISOString();
-      const envelope = params.enveloparPayload(upstreamJson, atualizadoEm);
-      const bodyStr = JSON.stringify(envelope);
+      const bodyStr = params.enveloparTextoPayload(cleanText, atualizadoEm);
+
+      const agoraOk = Date.now();
+      isolateCache.set(params.cacheKeyUrl, {
+        bodyStr,
+        expiresAt: agoraOk + params.edgeTtlSec * 1000,
+        staleUntil: agoraOk + STALE_BACKUP_TTL_SEC * 1000,
+      });
 
       if (edgeCache) {
         const respParaEdge = new Response(bodyStr, {
@@ -202,7 +287,7 @@ async function obterDadosComCacheCompartilhado(params: {
           Promise.all([
             edgeCache.put(cacheKey, respParaEdge),
             edgeCache.put(staleKey, respParaStale),
-          ])
+          ]).catch(() => {})
         );
       }
 
@@ -218,61 +303,56 @@ async function obterDadosComCacheCompartilhado(params: {
     }
 
     // 3. Contingência em caso de 429 ou erro HTTP da origem: tenta servir último cache válido (stale)
-    if (edgeCache) {
-      const stale = await edgeCache.match(staleKey);
-      if (stale) {
-        const bodyStr = await stale.text();
-        return {
-          bodyStr,
-          status: 200,
-          headers: {
-            ...baseHeaders,
-            'Cache-Control': 'no-store',
-            'X-CAD-Cache': `STALE-HTTP-${upstreamResp.status}`,
-          },
-        };
-      }
-    }
+    const staleHit = await tentarServirStale(
+      params.cacheKeyUrl,
+      edgeCache,
+      staleKey,
+      baseHeaders,
+      `HTTP-${upstreamResp.status}`
+    );
+    if (staleHit) return staleHit;
 
+    const isRateLimit = upstreamResp.status === 429;
     return {
       bodyStr: JSON.stringify({
         sucesso: false,
-        aviso: `Serviço de origem indisponível (HTTP ${upstreamResp.status}).`,
+        aviso: isRateLimit
+          ? 'Limite de requisições temporário na origem (HTTP 429). Aguarde alguns segundos e tente novamente.'
+          : `Serviço de origem indisponível (HTTP ${upstreamResp.status}).`,
       }),
-      status: 502,
+      status: isRateLimit ? 429 : 502,
+      headers: {
+        ...baseHeaders,
+        'Cache-Control': 'no-store',
+        ...(isRateLimit ? { 'Retry-After': '30' } : {}),
+      },
+    };
+  } catch (err: any) {
+    const staleHit = await tentarServirStale(
+      params.cacheKeyUrl,
+      edgeCache,
+      staleKey,
+      baseHeaders,
+      'NETWORK-FALLBACK'
+    );
+    if (staleHit) return staleHit;
+
+    const isTimeout = err?.name === 'AbortError';
+    return {
+      bodyStr: JSON.stringify({
+        sucesso: false,
+        aviso: isTimeout
+          ? 'Tempo limite excedido ao aguardar resposta do servidor de origem.'
+          : 'Falha temporária de comunicação com a origem.',
+      }),
+      status: isTimeout ? 504 : 502,
       headers: {
         ...baseHeaders,
         'Cache-Control': 'no-store',
       },
     };
-  } catch {
-    if (edgeCache) {
-      const stale = await edgeCache.match(staleKey);
-      if (stale) {
-        const bodyStr = await stale.text();
-        return {
-          bodyStr,
-          status: 200,
-          headers: {
-            ...baseHeaders,
-            'Cache-Control': 'no-store',
-            'X-CAD-Cache': 'STALE-NETWORK-FALLBACK',
-          },
-        };
-      }
-    }
-
-    return {
-      bodyStr: JSON.stringify({
-        sucesso: false,
-        aviso: 'Falha temporária de comunicação com a origem.',
-      }),
-      status: 502,
-      headers: {
-        ...baseHeaders,
-        'Cache-Control': 'no-store',
-      },
-    };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -285,7 +365,7 @@ async function buscarComCacheCompartilhado(params: {
   browserMaxAgeSec: number;
   timeoutMs: number;
   sanitizarLgpd?: boolean;
-  enveloparPayload: (upstreamJson: any, atualizadoEm: string) => unknown;
+  enveloparTextoPayload: (sanitizedJsonText: string, atualizadoEm: string) => string;
   ctx: WorkerExecutionContext;
 }): Promise<Response> {
   const res = await obterDadosComCacheCompartilhado(params);
@@ -342,6 +422,7 @@ export default {
           paisPermitido: 'BR',
           ttlAtivosSegundos: ATIVOS_EDGE_TTL_SEC,
           ttlAuxiliaresSegundos: AUXILIARES_EDGE_TTL_SEC,
+          isolateCacheKeys: isolateCache.size,
           timestamp: new Date().toISOString(),
         },
         200,
@@ -350,29 +431,21 @@ export default {
     }
 
     if (url.pathname === '/api/cbm/sync') {
-      if (!inFlightAtivos) {
-        inFlightAtivos = obterDadosComCacheCompartilhado({
-          cacheKeyUrl: 'https://cache.cbmmg.internal/cad/ativos/v2-sanitized',
-          staleKeyUrl: 'https://cache.cbmmg.internal/cad/ativos/v2-sanitized-stale',
-          upstreamUrl: `${proxyBase}/ativos`,
-          originSecret,
-          edgeTtlSec: ATIVOS_EDGE_TTL_SEC,
-          browserMaxAgeSec: 30,
-          timeoutMs: 12000,
-          sanitizarLgpd: true,
-          ctx,
-          enveloparPayload: (dados, atualizado_em) => ({
-            sucesso: true,
-            fonte: 'Gateway Seguro Cloudflare (Cache Compartilhado)',
-            dados,
-            atualizado_em,
-          }),
-        }).finally(() => {
-          inFlightAtivos = null;
-        });
-      }
-      const res = await inFlightAtivos;
-      return new Response(res.bodyStr, { status: res.status, headers: res.headers });
+      return buscarComCacheCompartilhado({
+        cacheKeyUrl: 'https://cache.cbmmg.internal/cad/ativos/v2-sanitized',
+        staleKeyUrl: 'https://cache.cbmmg.internal/cad/ativos/v2-sanitized-stale',
+        upstreamUrl: `${proxyBase}/ativos`,
+        originSecret,
+        edgeTtlSec: ATIVOS_EDGE_TTL_SEC,
+        browserMaxAgeSec: 30,
+        timeoutMs: 22000,
+        sanitizarLgpd: true,
+        ctx,
+        enveloparTextoPayload: (dadosJson, atualizadoEm) =>
+          `{"sucesso":true,"fonte":"Gateway Seguro Cloudflare (Cache Compartilhado)","dados":${dadosJson},"atualizado_em":${JSON.stringify(
+            atualizadoEm
+          )}}`,
+      });
     }
 
     if (url.pathname === '/api/cbm/naturezas') {
@@ -383,14 +456,12 @@ export default {
         originSecret,
         edgeTtlSec: AUXILIARES_EDGE_TTL_SEC,
         browserMaxAgeSec: 3600,
-        timeoutMs: 10000,
+        timeoutMs: 15000,
         ctx,
-        enveloparPayload: (data) => ({
-          sucesso: true,
-          fonte: 'Gateway Seguro Cloudflare (/api/cbm/naturezas)',
-          total: data?.total || (Array.isArray(data?.dados?.value) ? data.dados.value.length : 0),
-          dados: data,
-        }),
+        enveloparTextoPayload: (dataJson) =>
+          `{"sucesso":true,"fonte":"Gateway Seguro Cloudflare (/api/cbm/naturezas)","total":${extrairTotalJsonTexto(
+            dataJson
+          )},"dados":${dataJson}}`,
       });
     }
 
@@ -402,14 +473,12 @@ export default {
         originSecret,
         edgeTtlSec: AUXILIARES_EDGE_TTL_SEC,
         browserMaxAgeSec: 3600,
-        timeoutMs: 10000,
+        timeoutMs: 15000,
         ctx,
-        enveloparPayload: (data) => ({
-          sucesso: true,
-          fonte: 'Gateway Seguro Cloudflare (/api/cbm/unidades-servico)',
-          total: data?.total || (Array.isArray(data?.dados?.value) ? data.dados.value.length : 0),
-          dados: data,
-        }),
+        enveloparTextoPayload: (dataJson) =>
+          `{"sucesso":true,"fonte":"Gateway Seguro Cloudflare (/api/cbm/unidades-servico)","total":${extrairTotalJsonTexto(
+            dataJson
+          )},"dados":${dataJson}}`,
       });
     }
 
@@ -421,9 +490,9 @@ export default {
         originSecret,
         edgeTtlSec: AUXILIARES_EDGE_TTL_SEC,
         browserMaxAgeSec: 3600,
-        timeoutMs: 8000,
+        timeoutMs: 10000,
         ctx,
-        enveloparPayload: (data) => data,
+        enveloparTextoPayload: (dataJson) => dataJson,
       });
     }
 

@@ -38,10 +38,12 @@ function buildUpstreamHeaders(): Record<string, string> {
 
 let ultimoAcessoRemoto = 0;
 let cacheAtivos: any = null;
+let cacheAtivosOrigemReal = false;
 let cacheCatalogos: any = null;
 let cacheNaturezas: any = null;
 let cacheUnidadesServico: any = null;
 let ultimaAtualizacao = new Date().toISOString();
+let inFlightSync: Promise<{ status: number; body: any }> | null = null;
 
 // Carregar snapshot sintético de contingência caso disponível (sem dados pessoais reais)
 try {
@@ -235,7 +237,7 @@ app.get('/api/cbm/sync', async (req, res) => {
   const agora = Date.now();
   const tempoDesdeUltimo = (agora - ultimoAcessoRemoto) / 1000;
 
-  if (tempoDesdeUltimo < 30 && cacheAtivos) {
+  if (tempoDesdeUltimo < 30 && cacheAtivos && cacheAtivosOrigemReal) {
     return res.json({
       sucesso: true,
       fonte: 'Gateway Seguro (Cache Intermediário)',
@@ -245,51 +247,110 @@ app.get('/api/cbm/sync', async (req, res) => {
     });
   }
 
-  ultimoAcessoRemoto = Date.now();
+  if (!inFlightSync) {
+    inFlightSync = (async () => {
+      ultimoAcessoRemoto = Date.now();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 22000);
 
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const resp = await fetch(`${PROXY_REVERSO_URL}/ativos`, {
+          headers: buildUpstreamHeaders(),
+          signal: controller.signal,
+        });
 
-    const resp = await fetch(`${PROXY_REVERSO_URL}/ativos`, {
-      headers: buildUpstreamHeaders(),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+        if (resp.ok) {
+          const rawJson = await resp.json();
+          const sanitizado = sanitizarPayloadCadLgpd(rawJson);
+          cacheAtivos = sanitizado;
+          cacheAtivosOrigemReal = true;
+          ultimaAtualizacao = new Date().toISOString();
+          return {
+            status: 200,
+            body: {
+              sucesso: true,
+              fonte: 'Gateway Seguro (/api/cbm/sync)',
+              dados: sanitizado,
+              atualizado_em: ultimaAtualizacao,
+            },
+          };
+        }
 
-    if (resp.ok) {
-      const rawJson = await resp.json();
-      const sanitizado = sanitizarPayloadCadLgpd(rawJson);
-      cacheAtivos = sanitizado;
-      ultimaAtualizacao = new Date().toISOString();
-      return res.json({
-        sucesso: true,
-        fonte: 'Gateway Seguro (/api/cbm/sync)',
-        dados: sanitizado,
-        atualizado_em: ultimaAtualizacao,
-      });
-    } else if (resp.status === 429) {
-      return res.json({
-        sucesso: true,
-        fonte: 'Gateway Seguro (Contingência Rate Limit)',
-        aviso: 'Rate limit (HTTP 429) detectado. Servindo ocorrências do cache intermediário.',
-        dados: cacheAtivos,
-        atualizado_em: ultimaAtualizacao,
-      });
-    } else {
-      return res.json({
-        sucesso: false,
-        aviso: `Origem retornou código ${resp.status}. Mantendo cache local.`,
-        dados: cacheAtivos,
-      });
-    }
-  } catch {
-    return res.json({
-      sucesso: false,
-      aviso: 'Falha ao alcançar origem. Mantendo cache local ativo.',
-      dados: cacheAtivos,
+        if (resp.status === 429) {
+          if (cacheAtivos && cacheAtivosOrigemReal) {
+            return {
+              status: 200,
+              body: {
+                sucesso: true,
+                fonte: 'Gateway Seguro (Contingência Rate Limit)',
+                aviso: 'Rate limit (HTTP 429) detectado. Servindo ocorrências do cache intermediário.',
+                dados: cacheAtivos,
+                atualizado_em: ultimaAtualizacao,
+              },
+            };
+          }
+          return {
+            status: 429,
+            body: {
+              sucesso: false,
+              aviso: 'Limite de uso temporário na origem (HTTP 429). Aguarde 30s e tente novamente.',
+            },
+          };
+        }
+
+        if (cacheAtivos && cacheAtivosOrigemReal) {
+          return {
+            status: 200,
+            body: {
+              sucesso: true,
+              fonte: 'Gateway Seguro (Cache de Contingência)',
+              aviso: `Origem retornou código ${resp.status}. Mantendo cache intermediário.`,
+              dados: cacheAtivos,
+              atualizado_em: ultimaAtualizacao,
+            },
+          };
+        }
+
+        return {
+          status: 502,
+          body: {
+            sucesso: false,
+            aviso: `Serviço de origem retornou HTTP ${resp.status}.`,
+          },
+        };
+      } catch (err: any) {
+        if (cacheAtivos && cacheAtivosOrigemReal) {
+          return {
+            status: 200,
+            body: {
+              sucesso: true,
+              fonte: 'Gateway Seguro (Cache de Contingência)',
+              aviso: 'Falha temporária ao alcançar origem. Mantendo cache intermediário ativo.',
+              dados: cacheAtivos,
+              atualizado_em: ultimaAtualizacao,
+            },
+          };
+        }
+        const isTimeout = err?.name === 'AbortError';
+        return {
+          status: isTimeout ? 504 : 502,
+          body: {
+            sucesso: false,
+            aviso: isTimeout
+              ? 'Tempo limite excedido ao consultar o servidor de origem.'
+              : 'Falha temporária de comunicação com a origem.',
+          },
+        };
+      } finally {
+        clearTimeout(timeout);
+      }
+    })().finally(() => {
+      inFlightSync = null;
     });
   }
+
+  const resultado = await inFlightSync;
+  return res.status(resultado.status).json(resultado.body);
 });
 
 // Configuração do Servidor Frontend (Vite middlewares em Dev ou estáticos em Prod)

@@ -673,20 +673,26 @@ export async function sincronizarCatalogosAuxiliares(forcar = false): Promise<{ 
   try {
     const agora = Date.now();
     const catSalvoStr = localStorage.getItem(STORAGE_KEY_CATALOGOS);
+    const catTs = Number(localStorage.getItem(STORAGE_KEY_CATALOGOS_TS) || '0');
+    const expirado = !catTs || agora - catTs > 6 * 3600 * 1000;
 
-    // Se já carregado e não forçar, usa o cache local
-    if (!forcar && catSalvoStr) {
+    // Se já carregado dentro da janela de 6h e não forçar, usa o cache local
+    if (!forcar && catSalvoStr && !expirado) {
       const dados = JSON.parse(catSalvoStr);
       return { sucesso: true, renovado: false, dados };
     }
 
     const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 6000);
-    const res = await fetch('/api/cbm/codigos', {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    clearTimeout(t);
+    const t = setTimeout(() => controller.abort(), 10000);
+    let res: Response;
+    try {
+      res = await fetch('/api/cbm/codigos', {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(t);
+    }
 
     if (res.status === 403) {
       return { sucesso: false, renovado: false, dados: DICIONARIO_SIGLAS };
@@ -738,31 +744,7 @@ export async function sincronizarTabelaNaturezas(
   let listaExtraida: NaturezaCadOficial[] | null = null;
   let fonteObtida = '';
 
-  try {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 7000);
-    const res = await fetch('/api/cbm/naturezas', {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    clearTimeout(t);
-    if (res.status === 403) {
-      return { sucesso: false, renovado: false, total: mapaNaturezasPorId.size, fonte: 'Bloqueio Geográfico (BR)' };
-    }
-    if (res.ok) {
-      const data = await res.json();
-      const itens = data?.dados?.dados?.value || data?.dados?.value || data?.dados || data;
-      if (Array.isArray(itens) && itens.length > 0) {
-        listaExtraida = itens;
-        fonteObtida = data?.fonte || '/api/cbm/naturezas (Gateway Seguro)';
-      }
-    }
-  } catch {
-    // segue para fallback estático de catálogo público (sem PII)
-  }
-
-  // Fallback: catálogo público estático de naturezas (não contém dados pessoais)
-  if (!listaExtraida) {
+  const carregarNaturezasEstaticas = async () => {
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}cad_naturezas.json`);
       if (res.ok) {
@@ -776,6 +758,45 @@ export async function sincronizarTabelaNaturezas(
     } catch (e: any) {
       console.warn('Erro ao carregar snapshot local de naturezas:', e);
     }
+  };
+
+  // Quando não forçado (boot inicial), usa primeiro o snapshot estático local para não competir com /ativos no rate limit
+  if (!forcar) {
+    await carregarNaturezasEstaticas();
+  }
+
+  if (!listaExtraida) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 15000);
+      let res: Response;
+      try {
+        res = await fetch('/api/cbm/naturezas', {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(t);
+      }
+      if (res.status === 403) {
+        return { sucesso: false, renovado: false, total: mapaNaturezasPorId.size, fonte: 'Bloqueio Geográfico (BR)' };
+      }
+      if (res.ok) {
+        const data = await res.json();
+        const itens = data?.dados?.dados?.value || data?.dados?.value || data?.dados || data;
+        if (Array.isArray(itens) && itens.length > 0) {
+          listaExtraida = itens;
+          fonteObtida = data?.fonte || '/api/cbm/naturezas (Gateway Seguro)';
+        }
+      }
+    } catch {
+      // segue para fallback estático
+    }
+  }
+
+  // Fallback estático caso a chamada forçada à API falhe
+  if (!listaExtraida && forcar) {
+    await carregarNaturezasEstaticas();
   }
 
   if (listaExtraida && listaExtraida.length > 0) {
@@ -823,31 +844,7 @@ export async function sincronizarTabelaUnidadesServico(
   let listaExtraida: UnidadeServicoCadOficial[] | null = null;
   let fonteObtida = '';
 
-  try {
-    const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 7000);
-    const res = await fetch('/api/cbm/unidades-servico', {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    clearTimeout(t);
-    if (res.status === 403) {
-      return { sucesso: false, renovado: false, total: mapaUnidadesPorId.size, fonte: 'Bloqueio Geográfico (BR)' };
-    }
-    if (res.ok) {
-      const data = await res.json();
-      const itens = data?.dados?.dados?.value || data?.dados?.value || data?.dados || data;
-      if (Array.isArray(itens) && itens.length > 0) {
-        listaExtraida = itens;
-        fonteObtida = data?.fonte || '/api/cbm/unidades-servico (Gateway Seguro)';
-      }
-    }
-  } catch {
-    // segue para fallback estático de catálogo público (sem PII)
-  }
-
-  // Fallback: catálogo público estático de unidades (não contém dados pessoais)
-  if (!listaExtraida) {
+  const carregarUnidadesEstaticas = async () => {
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}cad_unidades_servico.json`);
       if (res.ok) {
@@ -861,6 +858,45 @@ export async function sincronizarTabelaUnidadesServico(
     } catch (e: any) {
       console.warn('Erro ao carregar snapshot local de unidades-servico:', e);
     }
+  };
+
+  // Quando não forçado (boot inicial), usa primeiro o snapshot estático local para evitar rate limit no startup
+  if (!forcar) {
+    await carregarUnidadesEstaticas();
+  }
+
+  if (!listaExtraida) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 15000);
+      let res: Response;
+      try {
+        res = await fetch('/api/cbm/unidades-servico', {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(t);
+      }
+      if (res.status === 403) {
+        return { sucesso: false, renovado: false, total: mapaUnidadesPorId.size, fonte: 'Bloqueio Geográfico (BR)' };
+      }
+      if (res.ok) {
+        const data = await res.json();
+        const itens = data?.dados?.dados?.value || data?.dados?.value || data?.dados || data;
+        if (Array.isArray(itens) && itens.length > 0) {
+          listaExtraida = itens;
+          fonteObtida = data?.fonte || '/api/cbm/unidades-servico (Gateway Seguro)';
+        }
+      }
+    } catch {
+      // segue para fallback estático
+    }
+  }
+
+  // Fallback estático caso a chamada forçada à API falhe
+  if (!listaExtraida && forcar) {
+    await carregarUnidadesEstaticas();
   }
 
   if (listaExtraida && listaExtraida.length > 0) {
@@ -935,6 +971,7 @@ export async function sincronizarProxyReverso(
   let jsonResposta: any = null;
   let fonteUtilizada = 'Gateway Seguro (/api/cbm/sync)';
   let bloqueadoGeoMensagem: string | null = null;
+  let erroGatewayDetalhe: string | null = null;
   let rateLimitResposta: {
     sucesso: boolean;
     mensagem: string;
@@ -943,15 +980,15 @@ export async function sincronizarProxyReverso(
     total: number;
   } | null = null;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
     const resBackend = await fetch('/api/cbm/sync', {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
-    clearTimeout(timeout);
 
     if (resBackend.status === 403) {
       let msg = 'Acesso restrito ao território brasileiro (BR).';
@@ -963,25 +1000,52 @@ export async function sincronizarProxyReverso(
       }
       bloqueadoGeoMensagem = msg;
     } else if (resBackend.status === 429) {
+      let msgRate =
+        'HTTP 429 (Rate Limit): Aguardando próxima janela de atualização. Mantendo ocorrências em cache.';
+      try {
+        const errData = await resBackend.json();
+        if (errData?.aviso || errData?.mensagem) {
+          msgRate = errData.aviso || errData.mensagem;
+        }
+      } catch {
+        // mantém padrão
+      }
       const existentes = carregarChamadasArmazenadas();
       const recursosExistentes = carregarRecursosArmazenados();
       rateLimitResposta = {
         sucesso: true,
-        mensagem: 'HTTP 429 (Rate Limit): Aguardando próxima janela de atualização. Mantendo ocorrências em cache.',
+        mensagem: msgRate,
         dados: existentes,
         recursos: recursosExistentes,
         total: existentes.length,
       };
-    } else if (resBackend.ok) {
-      const data = await resBackend.json();
-      if (data?.sucesso && data?.dados) {
+    } else {
+      let data: any = null;
+      try {
+        data = await resBackend.json();
+      } catch {
+        data = null;
+      }
+
+      if (resBackend.ok && data?.sucesso && data?.dados) {
         jsonResposta = data.dados;
         fonteUtilizada = data.fonte || 'Gateway Seguro (/api/cbm/sync)';
         ultimoAcessoAtivosMs = Date.now();
+      } else {
+        const detalhe = data?.aviso || data?.mensagem;
+        erroGatewayDetalhe = detalhe
+          ? `${detalhe} (HTTP ${resBackend.status})`
+          : `Gateway retornou HTTP ${resBackend.status}.`;
       }
     }
-  } catch {
-    // falha de rede tratada abaixo mantendo cache local válido
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      erroGatewayDetalhe = 'Tempo limite excedido (30s) ao aguardar resposta do gateway (/api/cbm/sync).';
+    } else {
+      erroGatewayDetalhe = 'Falha de rede ao consultar o gateway (/api/cbm/sync).';
+    }
+  } finally {
+    clearTimeout(timeout);
   }
 
   if (bloqueadoGeoMensagem) {
@@ -997,10 +1061,14 @@ export async function sincronizarProxyReverso(
 
   if (!jsonResposta) {
     const existentes = carregarChamadasArmazenadas();
+    const recursosExistentes = carregarRecursosArmazenados();
     return {
       sucesso: false,
-      mensagem: `Não foi possível sincronizar pelo gateway seguro (/api/cbm/sync). Mantendo ${existentes.length} chamadas em cache local.`,
+      mensagem: erroGatewayDetalhe
+        ? `${erroGatewayDetalhe} Mantendo ${existentes.length} chamadas em cache local.`
+        : `Não foi possível sincronizar pelo gateway seguro (/api/cbm/sync). Mantendo ${existentes.length} chamadas em cache local.`,
       dados: existentes,
+      recursos: recursosExistentes,
       total: existentes.length,
     };
   }
