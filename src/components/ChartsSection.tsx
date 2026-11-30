@@ -164,7 +164,6 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
   filtros,
 }) => {
   const [modoHoras, setModoHoras] = React.useState<'24h' | '12h'>('24h');
-  const [abaSituacao, setAbaSituacao] = React.useState<'chamadas' | 'empenhos'>('chamadas');
   const [abaDesativados, setAbaDesativados] = React.useState<'VTR' | 'BM'>('VTR');
   const [copiadoWhatsApp, setCopiadoWhatsApp] = React.useState(false);
   const [copiadoWhatsAppVtr, setCopiadoWhatsAppVtr] = React.useState(false);
@@ -567,24 +566,128 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
         </div>
       </div>
 
-      {/* 3. Situação Operacional de Atendimento & Empenho */}
+      {/* 3. Situação do Atendimento + Origem & Prioridade (Card Combinado) */}
       <div className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-slate-800/70 pb-2.5">
-          <div className="flex items-center gap-2">
-            {abaSituacao === 'chamadas' ? (
-              <PieChart className="w-4 h-4 text-blue-400" />
-            ) : (
-              <Truck className="w-4 h-4 text-amber-400" />
-            )}
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-              {abaSituacao === 'chamadas'
-                ? 'Situação do Atendimento'
-                : 'Situação dos Recursos'}
-            </h3>
+        <div>
+          <div className="flex items-center justify-between gap-2 mb-3 border-b border-slate-800/70 pb-2.5">
+            <div className="flex items-center gap-2">
+              <PieChart className="w-4 h-4 text-blue-400 shrink-0" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                Situação do Atendimento
+              </h3>
+            </div>
+            <span className="text-[11px] text-slate-400 tabular-nums">
+              {chamadas.length} {chamadas.length === 1 ? 'chamada' : 'chamadas'}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {abaSituacao === 'empenhos' && recursos.some((r) => r.categoriaRecurso === 'VTR') && (
+          {distribuicaoSituacao.length === 0 ? (
+            <div className="text-center py-6 text-xs text-slate-500">
+              Nenhuma chamada no filtro selecionado.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+              {distribuicaoSituacao.map((item, idx) => {
+                const pct = Math.round((item.total / totalChamadas) * 100);
+                const siglaUpper = item.sigla?.toUpperCase();
+                const cor = CORES_SITUACAO_ATENDIMENTO[siglaUpper as any] || {
+                  bg: 'bg-slate-800 text-slate-300',
+                };
+                const desc =
+                  DICIONARIO_SIGLAS.chamada_atendimento_situacao[siglaUpper as any] || item.situacao;
+
+                return (
+                  <div
+                    key={idx}
+                    className="bg-slate-950/50 border border-slate-800/70 rounded-lg p-2.5 flex flex-col justify-between hover:border-slate-700 transition"
+                  >
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span
+                        className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded border border-current/20 ${cor.bg}`}
+                      >
+                        {siglaUpper}
+                      </span>
+                      <span className="text-[11px] text-slate-300 font-medium truncate capitalize">
+                        {desc}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between mt-1 tabular-nums">
+                      <span className="text-lg font-bold text-slate-200">{item.total}</span>
+                      <span className="text-[11px] text-slate-500">{pct}%</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Origem do Acionamento & Nível de Prioridade */}
+          <div className="mt-4 pt-3.5 border-t border-slate-800/70 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <PhoneCall className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                Origem & Prioridade
+              </h4>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Origem */}
+              <div className="space-y-2 bg-slate-950/50 p-3 rounded-lg border border-slate-800/70">
+                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  Canal de Entrada
+                </div>
+                {distribuicaoOrigem.map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-xs">
+                    <span className="text-slate-300 truncate">{item.origem}</span>
+                    <span className="font-bold text-emerald-400 tabular-nums">{item.total}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Prioridade */}
+              <div className="space-y-2 bg-slate-950/50 p-3 rounded-lg border border-slate-800/70">
+                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  Prioridade
+                </div>
+                {distribuicaoPrioridade.map((item, idx) => {
+                  const cor =
+                    item.prioridade === 'Alta'
+                      ? 'text-red-400'
+                      : item.prioridade === 'Média'
+                      ? 'text-amber-400'
+                      : 'text-blue-400';
+                  return (
+                    <div key={idx} className="flex items-center justify-between text-xs">
+                      <span className="text-slate-300">{item.prioridade}</span>
+                      <span className={`font-bold tabular-nums ${cor}`}>{item.total}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-slate-800/60 mt-3 flex items-center justify-between text-[11px] text-slate-400">
+          <span>Chamadas analisadas</span>
+          <span className="text-slate-300 tabular-nums">
+            Total: <strong>{chamadas.length}</strong>
+          </span>
+        </div>
+      </div>
+
+      {/* 4. Situação dos Recursos (Card Dedicado) */}
+      <div className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-slate-800/70 pb-2.5">
+            <div className="flex items-center gap-2">
+              <Truck className="w-4 h-4 text-amber-400 shrink-0" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                Situação dos Recursos
+              </h3>
+            </div>
+
+            {recursos.some((r) => r.categoriaRecurso === 'VTR') && (
               <button
                 type="button"
                 onClick={handleCopiarWhatsAppViaturas}
@@ -608,91 +711,30 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 )}
               </button>
             )}
+          </div>
 
-            <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px] font-medium">
-              <button
-                onClick={() => setAbaSituacao('chamadas')}
-                className={`px-2.5 py-1 rounded transition flex items-center gap-1 cursor-pointer ${
-                  abaSituacao === 'chamadas'
-                    ? 'bg-slate-800 text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
+          {/* Feedback com confirmação e atalho direto para o WhatsApp (Viaturas) */}
+          {copiadoWhatsAppVtr && (
+            <div className="mb-2 bg-emerald-950/60 border border-emerald-800/80 text-emerald-200 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between animate-in fade-in">
+              <span className="flex items-center gap-1.5 truncate">
+                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Relatório de viaturas copiado! Cole no WhatsApp (Ctrl+V).</span>
+              </span>
+              <a
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                  gerarTextoWhatsAppViaturas(true)
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-300 hover:text-white underline font-semibold flex items-center gap-1 ml-2 shrink-0"
+                title="Abrir no aplicativo ou web do WhatsApp"
               >
-                <PieChart className="w-3 h-3" />
-                Chamadas
-              </button>
-              <button
-                onClick={() => setAbaSituacao('empenhos')}
-                className={`px-2.5 py-1 rounded transition flex items-center gap-1 cursor-pointer ${
-                  abaSituacao === 'empenhos'
-                    ? 'bg-slate-800 text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Truck className="w-3 h-3" />
-                Recursos
-              </button>
+                <span>Abrir WhatsApp</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* Feedback com confirmação e atalho direto para o WhatsApp (Viaturas) */}
-        {abaSituacao === 'empenhos' && copiadoWhatsAppVtr && (
-          <div className="mb-2 bg-emerald-950/60 border border-emerald-800/80 text-emerald-200 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between animate-in fade-in">
-            <span className="flex items-center gap-1.5 truncate">
-              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Relatório de viaturas copiado! Cole no WhatsApp (Ctrl+V).</span>
-            </span>
-            <a
-              href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                gerarTextoWhatsAppViaturas(true)
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-emerald-300 hover:text-white underline font-semibold flex items-center gap-1 ml-2 shrink-0"
-              title="Abrir no aplicativo ou web do WhatsApp"
-            >
-              <span>Abrir WhatsApp</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          </div>
-        )}
-
-        {abaSituacao === 'chamadas' ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
-            {distribuicaoSituacao.map((item, idx) => {
-              const pct = Math.round((item.total / totalChamadas) * 100);
-              const siglaUpper = item.sigla?.toUpperCase();
-              const cor = CORES_SITUACAO_ATENDIMENTO[siglaUpper as any] || {
-                bg: 'bg-slate-800 text-slate-300',
-              };
-              const desc =
-                DICIONARIO_SIGLAS.chamada_atendimento_situacao[siglaUpper as any] || item.situacao;
-
-              return (
-                <div
-                  key={idx}
-                  className="bg-slate-950/50 border border-slate-800/70 rounded-lg p-2.5 flex flex-col justify-between hover:border-slate-700 transition"
-                >
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <span
-                      className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded border border-current/20 ${cor.bg}`}
-                    >
-                      {siglaUpper}
-                    </span>
-                    <span className="text-[11px] text-slate-300 font-medium truncate capitalize">
-                      {desc}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline justify-between mt-1 tabular-nums">
-                    <span className="text-lg font-bold text-slate-200">{item.total}</span>
-                    <span className="text-[11px] text-slate-500">{pct}%</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
           <div className="space-y-3 pt-1">
             {resumoRecursos && resumoRecursos.totalBase > 0 && (
               <>
@@ -948,23 +990,17 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
               </div>
             </div>
           </div>
-        )}
+        </div>
 
-        <div className="pt-2 border-t border-slate-800/60 mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <div className="pt-2 border-t border-slate-800/60 mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
           <span>
-            {abaSituacao === 'chamadas'
-              ? 'Chamadas analisadas'
-              : resumoRecursos && resumoRecursos.totalBase > 0
+            {resumoRecursos && resumoRecursos.totalBase > 0
               ? 'Base CAD / Empenhos em campo'
               : 'Recursos empenhados'}
           </span>
           <div className="flex items-center gap-2.5">
             <span className="text-slate-300 tabular-nums">
-              {abaSituacao === 'chamadas' ? (
-                <>
-                  Total: <strong>{totalChamadas}</strong>
-                </>
-              ) : resumoRecursos && resumoRecursos.totalBase > 0 ? (
+              {resumoRecursos && resumoRecursos.totalBase > 0 ? (
                 <>
                   Base: <strong>{resumoRecursos.totalBase.toLocaleString('pt-BR')}</strong> · Empenho:{' '}
                   <strong>{chamadas.reduce((acc, c) => acc + c.recursos.length, 0)}</strong>
@@ -975,7 +1011,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 </>
               )}
             </span>
-            {abaSituacao === 'empenhos' && recursos.length > 0 && (
+            {recursos.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -993,54 +1029,6 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 <span>Exportar CSV ({recursos.length.toLocaleString('pt-BR')})</span>
               </button>
             )}
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Origem do Acionamento & Nível de Prioridade */}
-      <div className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
-        <div className="flex items-center justify-between mb-3 border-b border-slate-800/70 pb-2.5">
-          <div className="flex items-center gap-2">
-            <PhoneCall className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-              Origem & Prioridade
-            </h3>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 my-auto">
-          {/* Origem */}
-          <div className="space-y-2 bg-slate-950/50 p-3 rounded-lg border border-slate-800/70">
-            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-              Canal de Entrada
-            </div>
-            {distribuicaoOrigem.map((item, idx) => (
-              <div key={idx} className="flex items-center justify-between text-xs">
-                <span className="text-slate-300 truncate">{item.origem}</span>
-                <span className="font-bold text-emerald-400 tabular-nums">{item.total}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Prioridade */}
-          <div className="space-y-2 bg-slate-950/50 p-3 rounded-lg border border-slate-800/70">
-            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-              Prioridade
-            </div>
-            {distribuicaoPrioridade.map((item, idx) => {
-              const cor =
-                item.prioridade === 'Alta'
-                  ? 'text-red-400'
-                  : item.prioridade === 'Média'
-                  ? 'text-amber-400'
-                  : 'text-blue-400';
-              return (
-                <div key={idx} className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300">{item.prioridade}</span>
-                  <span className={`font-bold tabular-nums ${cor}`}>{item.total}</span>
-                </div>
-              );
-            })}
           </div>
         </div>
       </div>
