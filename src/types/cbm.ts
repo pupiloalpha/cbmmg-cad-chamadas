@@ -266,6 +266,8 @@ export interface MotivoRecursoResumo {
   total: number;
   viaturas: number;
   efetivo: number;
+  bm: number;
+  brigadistas: number;
 }
 
 export interface ResumoRecursosBase {
@@ -290,10 +292,14 @@ export interface ResumoRecursosBase {
   empenhadosTotal: number;
   indisponiveisTotal: number;
   comRestricaoTotal: number;
+  viaturasComRestricao: number;
+  efetivoComRestricao: number;
   disponiveisComRestricao: number;
   indisponiveisComRestricao: number;
   empenhadosComRestricao: number;
   comExpiracaoTotal: number;
+  viaturasComExpiracao: number;
+  efetivoComExpiracao: number;
   motivosIndisponibilidade: MotivoRecursoResumo[];
   motivosRestricao: { codigo: string; total: number }[];
 }

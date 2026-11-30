@@ -1518,7 +1518,11 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
   let disponiveisComRestricao = 0;
   let indisponiveisComRestricao = 0;
   let empenhadosComRestricao = 0;
+  let viaturasComRestricao = 0;
+  let efetivoComRestricao = 0;
   let comExpiracaoTotal = 0;
+  let viaturasComExpiracao = 0;
+  let efetivoComExpiracao = 0;
 
   const motivosIndispMap = new Map<string, MotivoRecursoResumo>();
   const motivosRestrMap = new Map<string, number>();
@@ -1546,6 +1550,9 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
       else if (sit === 'I') indisponiveisComRestricao++;
       else empenhadosComRestricao++;
 
+      if (cat === 'VTR') viaturasComRestricao++;
+      else efetivoComRestricao++;
+
       motivosRestrMap.set(
         r.idMotivoRestricaoEmpenho,
         (motivosRestrMap.get(r.idMotivoRestricaoEmpenho) || 0) + 1
@@ -1554,15 +1561,19 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
 
     if (r.dataHoraExpiracao) {
       comExpiracaoTotal++;
+      if (cat === 'VTR') viaturasComExpiracao++;
+      else efetivoComExpiracao++;
     }
 
-    if (sit === 'I' && r.idMotivoIndisponibilidadeRecurso) {
-      const cod = normalizarCodigoMotivoIndisponibilidade(r.idMotivoIndisponibilidadeRecurso) ||
-        r.idMotivoIndisponibilidadeRecurso;
+    if (sit === 'I') {
+      const cod =
+        normalizarCodigoMotivoIndisponibilidade(r.idMotivoIndisponibilidadeRecurso) ||
+        r.idMotivoIndisponibilidadeRecurso ||
+        'SEM_MOTIVO';
       const desc =
         r.motivoIndisponibilidadeDescricao ||
         obterDescricaoMotivoIndisponibilidade(cod) ||
-        `Motivo #${cod}`;
+        (cod === 'SEM_MOTIVO' ? 'MOTIVO NAO INFORMADO' : `Motivo #${cod}`);
       const chave = desc.toUpperCase();
       const atual = motivosIndispMap.get(chave) || {
         codigo: cod,
@@ -1570,13 +1581,20 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
         total: 0,
         viaturas: 0,
         efetivo: 0,
+        bm: 0,
+        brigadistas: 0,
       };
-      if (!atual.codigo.split(', ').includes(cod)) {
-        atual.codigo = `${atual.codigo}, ${cod}`;
+      if (cod !== 'SEM_MOTIVO' && !atual.codigo.split(', ').includes(cod)) {
+        atual.codigo = atual.codigo === 'SEM_MOTIVO' ? cod : `${atual.codigo}, ${cod}`;
       }
       atual.total++;
-      if (cat === 'VTR') atual.viaturas++;
-      else atual.efetivo++;
+      if (cat === 'VTR') {
+        atual.viaturas++;
+      } else {
+        atual.efetivo++;
+        if (cat === 'BM') atual.bm++;
+        else atual.brigadistas++;
+      }
       motivosIndispMap.set(chave, atual);
     }
   }
@@ -1612,10 +1630,14 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
     indisponiveisTotal: viaturasIndisponiveis + efetivoIndisponivel,
     comRestricaoTotal:
       disponiveisComRestricao + indisponiveisComRestricao + empenhadosComRestricao,
+    viaturasComRestricao,
+    efetivoComRestricao,
     disponiveisComRestricao,
     indisponiveisComRestricao,
     empenhadosComRestricao,
     comExpiracaoTotal,
+    viaturasComExpiracao,
+    efetivoComExpiracao,
     motivosIndisponibilidade: Array.from(motivosIndispMap.values()).sort(
       (a, b) => b.total - a.total
     ),

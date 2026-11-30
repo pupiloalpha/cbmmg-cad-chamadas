@@ -31,6 +31,7 @@ import {
   ExternalLink,
   AlertCircle,
   FileSpreadsheet,
+  Users,
 } from 'lucide-react';
 
 interface ChartsSectionProps {
@@ -164,6 +165,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
 }) => {
   const [modoHoras, setModoHoras] = React.useState<'24h' | '12h'>('24h');
   const [abaSituacao, setAbaSituacao] = React.useState<'chamadas' | 'empenhos'>('chamadas');
+  const [abaDesativados, setAbaDesativados] = React.useState<'VTR' | 'BM'>('VTR');
   const [copiadoWhatsApp, setCopiadoWhatsApp] = React.useState(false);
   const [copiadoWhatsAppVtr, setCopiadoWhatsAppVtr] = React.useState(false);
 
@@ -779,60 +781,122 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 {/* Desativados, Restrições e Expiração */}
                 {(resumoRecursos.comRestricaoTotal > 0 ||
                   resumoRecursos.comExpiracaoTotal > 0 ||
-                  resumoRecursos.motivosIndisponibilidade.length > 0) && (
-                  <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2.5 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="flex items-center gap-1.5 font-semibold text-slate-300">
-                        <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        Desativados & Restrições de Empenho
-                      </span>
+                  resumoRecursos.motivosIndisponibilidade.length > 0) && (() => {
+                  const isVtrTab = abaDesativados === 'VTR';
+                  const motivosFiltrados = resumoRecursos.motivosIndisponibilidade
+                    .map((m) => ({
+                      ...m,
+                      qtdCategoria: isVtrTab ? m.viaturas : m.efetivo,
+                    }))
+                    .filter((m) => m.qtdCategoria > 0)
+                    .sort((a, b) => b.qtdCategoria - a.qtdCategoria);
+
+                  const totalIndispCategoria = isVtrTab
+                    ? resumoRecursos.viaturasIndisponiveis
+                    : resumoRecursos.efetivoIndisponivel;
+                  const restricaoCategoria = isVtrTab
+                    ? resumoRecursos.viaturasComRestricao
+                    : resumoRecursos.efetivoComRestricao;
+                  const expiracaoCategoria = isVtrTab
+                    ? resumoRecursos.viaturasComExpiracao
+                    : resumoRecursos.efetivoComExpiracao;
+
+                  return (
+                    <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-semibold text-slate-300">
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          Desativados & Restrições de Empenho
+                        </span>
+
+                        <div className="flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px] font-medium">
+                          <button
+                            type="button"
+                            onClick={() => setAbaDesativados('VTR')}
+                            className={`px-2.5 py-0.5 rounded transition flex items-center gap-1 cursor-pointer ${
+                              isVtrTab
+                                ? 'bg-slate-800 text-white font-semibold'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <Truck className="w-3 h-3" />
+                            VTR ({resumoRecursos.viaturasIndisponiveis})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAbaDesativados('BM')}
+                            className={`px-2.5 py-0.5 rounded transition flex items-center gap-1 cursor-pointer ${
+                              !isVtrTab
+                                ? 'bg-slate-800 text-white font-semibold'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <Users className="w-3 h-3" />
+                            BM ({resumoRecursos.efetivoIndisponivel})
+                          </button>
+                        </div>
+                      </div>
+
                       <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400 tabular-nums">
-                        {resumoRecursos.comRestricaoTotal > 0 && (
+                        <span className="bg-rose-950/50 border border-rose-800/60 text-rose-300 px-1.5 py-0.5 rounded">
+                          {totalIndispCategoria} {isVtrTab ? 'VTR' : 'efetivo'} indisponíveis
+                          {!isVtrTab && resumoRecursos.brigadistasIndisponiveis > 0
+                            ? ` (${resumoRecursos.bmIndisponiveis} BM + ${resumoRecursos.brigadistasIndisponiveis} brig.)`
+                            : ''}
+                        </span>
+                        {restricaoCategoria > 0 && (
                           <span className="bg-amber-950/50 border border-amber-800/60 text-amber-300 px-1.5 py-0.5 rounded">
-                            {resumoRecursos.comRestricaoTotal} c/ restrição
+                            {restricaoCategoria} c/ restrição
                           </span>
                         )}
-                        {resumoRecursos.comExpiracaoTotal > 0 && (
+                        {expiracaoCategoria > 0 && (
                           <span className="bg-slate-900 border border-slate-700 text-slate-300 px-1.5 py-0.5 rounded">
-                            {resumoRecursos.comExpiracaoTotal} c/ expiração
+                            {expiracaoCategoria} c/ expiração
                           </span>
                         )}
                       </div>
+
+                      {motivosFiltrados.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {motivosFiltrados.map((m) => {
+                            const label = formatarDescricaoMotivoIndisponibilidade(
+                              m.codigo,
+                              m.descricao
+                            );
+                            const detalheEfetivo =
+                              !isVtrTab && m.brigadistas > 0
+                                ? ` (${m.bm} BM + ${m.brigadistas} Brigadistas)`
+                                : '';
+                            return (
+                              <span
+                                key={`${abaDesativados}-${m.codigo}-${m.descricao}`}
+                                className="inline-flex items-center gap-1.5 bg-slate-900 border border-slate-800 text-[10px] text-slate-300 px-2 py-0.5 rounded tabular-nums"
+                                title={`Código #${m.codigo} (${m.descricao}): ${m.qtdCategoria} ${
+                                  isVtrTab ? 'viaturas' : 'recursos de efetivo'
+                                }${detalheEfetivo}`}
+                              >
+                                <span className="text-rose-300 font-medium">{label}</span>
+                                <strong className="text-white">{m.qtdCategoria}</strong>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-[10px] text-slate-500">
+                          {isVtrTab
+                            ? 'Nenhuma viatura indisponível no filtro atual.'
+                            : 'Nenhum BM / efetivo indisponível no filtro atual.'}
+                        </p>
+                      )}
+
+                      {restricaoCategoria > 0 && (
+                        <p className="text-[10px] text-slate-500 leading-tight">
+                          Motivos de indisponibilidade convertidos pelo catálogo CAD; códigos de restrição de empenho seguem numéricos na API.
+                        </p>
+                      )}
                     </div>
-
-                    {resumoRecursos.motivosIndisponibilidade.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {resumoRecursos.motivosIndisponibilidade.slice(0, 8).map((m) => {
-                          const label = formatarDescricaoMotivoIndisponibilidade(
-                            m.codigo,
-                            m.descricao
-                          );
-                          return (
-                            <span
-                              key={`${m.codigo}-${m.descricao}`}
-                              className="inline-flex items-center gap-1 bg-slate-900 border border-slate-800 text-[10px] text-slate-300 px-2 py-0.5 rounded tabular-nums"
-                              title={`Código #${m.codigo} (${m.descricao}): ${m.viaturas} viaturas e ${m.efetivo} recursos de efetivo`}
-                            >
-                              <span className="text-rose-300 font-medium">
-                                {label}
-                              </span>
-                              <strong className="text-white">{m.total}</strong>
-                              <span className="text-slate-500">
-                                ({m.viaturas} VTR / {m.efetivo} BM)
-                              </span>
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {resumoRecursos.comRestricaoTotal > 0 && (
-                      <p className="text-[10px] text-slate-500 leading-tight">
-                        Motivos de indisponibilidade convertidos pelo catálogo CAD; códigos de restrição de empenho seguem numéricos na API.
-                      </p>
-                    )}
-                  </div>
-                )}
+                  );
+                })()}
               </>
             )}
 
