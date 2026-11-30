@@ -3,10 +3,9 @@ import L from 'leaflet';
 import { ChamadaAtiva } from '../types/cbm';
 import {
   CORES_SITUACAO_ATENDIMENTO,
-  CORES_SITUACAO_EMPENHO,
   DICIONARIO_SIGLAS,
 } from '../data/catalogoAuxiliares';
-import { Maximize2, Minimize2, Navigation, Layers, Flame, ShieldAlert, Truck, ChevronDown } from 'lucide-react';
+import { Maximize2, Minimize2, Navigation, Layers, Flame, ShieldAlert, ChevronDown } from 'lucide-react';
 
 interface OperationalMapProps {
   chamadas: ChamadaAtiva[];
@@ -25,7 +24,6 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mapStyle, setMapStyle] = useState<'dark' | 'streets' | 'satellite'>('dark');
-  const [legendaAba, setLegendaAba] = useState<'atendimento' | 'empenho'>('atendimento');
   const [showLegenda, setShowLegenda] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -494,46 +492,24 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
         </div>
       </div>
 
-      {/* Collapsible Map Legend: Situação de Atendimento & Empenho */}
+      {/* Collapsible Map Legend: Situação das Chamadas */}
       <div className="absolute bottom-2.5 left-2.5 z-[1000] max-w-[calc(100%-4.5rem)] sm:max-w-xl">
         {!showLegenda ? (
           <button
             type="button"
             onClick={() => setShowLegenda(true)}
             className="flex items-center gap-1.5 bg-slate-950/90 hover:bg-slate-900 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-slate-800 shadow-lg text-[11px] font-medium text-slate-200 transition cursor-pointer"
-            title="Exibir legenda de situações"
+            title="Exibir legenda das chamadas"
           >
             <Layers className="w-3.5 h-3.5 text-slate-400" />
             <span>Legenda</span>
           </button>
         ) : (
           <div className="bg-slate-950/92 backdrop-blur-md p-2.5 rounded-lg border border-slate-800 shadow-xl text-[11px] text-slate-300">
-            <div className="flex items-center justify-between mb-1.5 border-b border-slate-800 pb-1.5 gap-2">
-              <div className="flex items-center bg-slate-900 p-0.5 rounded border border-slate-800 text-[10px]">
-                <button
-                  type="button"
-                  onClick={() => setLegendaAba('atendimento')}
-                  className={`px-2 py-0.5 rounded transition flex items-center gap-1 cursor-pointer ${
-                    legendaAba === 'atendimento'
-                      ? 'bg-slate-800 text-white font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <ShieldAlert className="w-3 h-3 text-red-400" />
-                  Atendimento
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLegendaAba('empenho')}
-                  className={`px-2 py-0.5 rounded transition flex items-center gap-1 cursor-pointer ${
-                    legendaAba === 'empenho'
-                      ? 'bg-slate-800 text-white font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Truck className="w-3 h-3 text-amber-400" />
-                  Recursos
-                </button>
+            <div className="flex items-center justify-between mb-1.5 border-b border-slate-800 pb-1.5 gap-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                <ShieldAlert className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                <span>Situação das Chamadas</span>
               </div>
               <button
                 type="button"
@@ -545,123 +521,76 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
               </button>
             </div>
 
-        {legendaAba === 'atendimento' ? (
-          <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px]">
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-red-500" />
-              <span className="font-mono font-bold text-red-300">NL</span>
-              <span className="text-slate-400">no local</span>
+            <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px]">
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-red-500" />
+                <span className="font-mono font-bold text-red-300">NL</span>
+                <span className="text-slate-400">no local</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span className="font-mono font-bold text-amber-300">ED</span>
+                <span className="text-slate-400">em direção</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-blue-500" />
+                <span className="font-mono font-bold text-blue-300">DP</span>
+                <span className="text-slate-400">despachada</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="font-mono font-bold text-emerald-300">EC</span>
+                <span className="text-slate-400">em controle</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-purple-500" />
+                <span className="font-mono font-bold text-purple-300">CL</span>
+                <span className="text-slate-400">classificada</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-cyan-500" />
+                <span className="font-mono font-bold text-cyan-300">AO</span>
+                <span className="text-slate-400">atribuída ao órgão</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-orange-500" />
+                <span className="font-mono font-bold text-orange-300">LI</span>
+                <span className="text-slate-400">local intermediário</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-slate-500" />
+                <span className="font-mono font-bold text-slate-300">ER</span>
+                <span className="text-slate-400">em retorno</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                <span className="font-mono font-bold text-indigo-300">EN</span>
+                <span className="text-slate-400">encerrada</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-zinc-600" />
+                <span className="font-mono font-bold text-zinc-300">TR</span>
+                <span className="text-slate-400">terminada</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-blue-500" />
+                <span className="font-mono font-bold text-blue-300">AC</span>
+                <span className="text-slate-400">a caminho</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-purple-500" />
+                <span className="font-mono font-bold text-purple-300">SU</span>
+                <span className="text-slate-400">suspenso</span>
+              </div>
             </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              <span className="font-mono font-bold text-amber-300">ED</span>
-              <span className="text-slate-400">em direção</span>
+
+            <div className="mt-1.5 pt-1.5 border-t border-slate-800/80 text-[10px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span><strong className="text-slate-200 font-mono">Nº</strong> = recursos empenhados</span>
+              <span aria-hidden="true">·</span>
+              <span><strong className="text-red-400 font-mono">!</strong> = prioridade alta</span>
+              <span aria-hidden="true">·</span>
+              <span><strong className="text-slate-200">Pulso</strong> = aguardando</span>
             </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-blue-500" />
-              <span className="font-mono font-bold text-blue-300">DP</span>
-              <span className="text-slate-400">despachada</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="font-mono font-bold text-emerald-300">EC</span>
-              <span className="text-slate-400">em controle</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-purple-500" />
-              <span className="font-mono font-bold text-purple-300">CL</span>
-              <span className="text-slate-400">classificada</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-cyan-500" />
-              <span className="font-mono font-bold text-cyan-300">AO</span>
-              <span className="text-slate-400">atribuída ao órgão</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-orange-500" />
-              <span className="font-mono font-bold text-orange-300">LI</span>
-              <span className="text-slate-400">local intermediário</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-slate-500" />
-              <span className="font-mono font-bold text-slate-300">ER</span>
-              <span className="text-slate-400">em retorno</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-indigo-500" />
-              <span className="font-mono font-bold text-indigo-300">EN</span>
-              <span className="text-slate-400">encerrada</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-zinc-600" />
-              <span className="font-mono font-bold text-zinc-300">TR</span>
-              <span className="text-slate-400">terminada</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-blue-500" />
-              <span className="font-mono font-bold text-blue-300">AC</span>
-              <span className="text-slate-400">a caminho</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-purple-500" />
-              <span className="font-mono font-bold text-purple-300">SU</span>
-              <span className="text-slate-400">suspenso</span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px]">
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-zinc-600" />
-              <span className="font-mono font-bold text-zinc-300">TR</span>
-              <span className="text-slate-400">terminado</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              <span className="font-mono font-bold text-amber-300">ED</span>
-              <span className="text-slate-400">em direção</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-indigo-500" />
-              <span className="font-mono font-bold text-indigo-300">EN</span>
-              <span className="text-slate-400">encerramento</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-cyan-500" />
-              <span className="font-mono font-bold text-cyan-300">DP</span>
-              <span className="text-slate-400">despachado</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-blue-500" />
-              <span className="font-mono font-bold text-blue-300">AC</span>
-              <span className="text-slate-400">a caminho</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-slate-500" />
-              <span className="font-mono font-bold text-slate-300">ER</span>
-              <span className="text-slate-400">em retorno</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="font-mono font-bold text-emerald-300">NL</span>
-              <span className="text-slate-400">no local</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-orange-500" />
-              <span className="font-mono font-bold text-orange-300">LI</span>
-              <span className="text-slate-400">no local intermediário</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-teal-500" />
-              <span className="font-mono font-bold text-teal-300">EC</span>
-              <span className="text-slate-400">em controle</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-purple-500" />
-              <span className="font-mono font-bold text-purple-300">SU</span>
-              <span className="text-slate-400">suspenso</span>
-            </div>
-          </div>
-        )}
           </div>
         )}
       </div>
