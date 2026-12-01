@@ -60,16 +60,22 @@ export interface UnidadeServicoAuxiliar {
 
 export interface RecursoEmpenhado {
   idRecurso: number | string;
-  prefixo: string; // ex: ABT-04, UR-12, ABS-02, AR-09, BOA-01
-  tipo?: string; // Auto Bomba Tanque, Unidade Resgate, Auto Salvamento, etc.
+  prefixo: string; // ex: ABT00054, UR05594, ASL0032, BM0019342
+  tipo?: string; // Auto Bomba Tanque, Unidade de Resgate, Auto Salvamento, etc.
+  categoriaRecurso?: CategoriaRecursoBase;
+  idTipoRecurso?: string;
+  idMeioMaterial?: string;
   placaMeioMaterial?: string;
   complementoPrefixo?: string;
   prefixoMeioMaterial?: string;
+  indeterminado?: boolean;
   dataHoraAtivacao?: string;
   codigoSituacaoRecurso?: CodigoSituacaoEmpenho;
   codigoSituacaoEmpenhoRecurso?: CodigoSituacaoEmpenho;
   idUnidadeServico?: number;
   unidadeNome?: string;
+  idOrgao?: string;
+  orgaoSigla?: string;
   componentes?: number; // Qtd bombeiros
   nomesMilitares?: string[];
   idMotivoIndisponibilidadeRecurso?: number | null;
@@ -145,6 +151,7 @@ export interface ChamadaAtiva {
 
   // Recursos & Empenhos
   recursos: RecursoEmpenhado[];
+  recursosExternos?: RecursoEmpenhado[];
   totalBombeiros: number;
 
   // Tempos operacionais

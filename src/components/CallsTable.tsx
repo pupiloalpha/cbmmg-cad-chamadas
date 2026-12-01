@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ChamadaAtiva, RecursoCadAtivo } from '../types/cbm';
 import { CORES_SITUACAO_ATENDIMENTO, DICIONARIO_SIGLAS } from '../data/catalogoAuxiliares';
+import { classificarCategoriaRecursoEmpenho } from '../services/cbmStorage';
 import {
   exportarChamadasParaCSV,
   exportarRecursosParaCSV,
@@ -394,7 +395,9 @@ export const CallsTable: React.FC<CallsTableProps> = ({
                       <>
                         {c.recursos.slice(0, 3).map((r, i) => {
                           const codEmp = r.codigoSituacaoEmpenhoRecurso || 'ED';
-                          const isBm = r.prefixo?.trim().toUpperCase().startsWith('BM');
+                          const cat = classificarCategoriaRecursoEmpenho(r);
+                          const isBm = cat === 'BM';
+                          const isBrig = cat === 'BRIG';
                           const isTr = codEmp.toUpperCase() === 'TR';
                           return (
                             <span
@@ -404,6 +407,8 @@ export const CallsTable: React.FC<CallsTableProps> = ({
                                   ? 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-900 dark:text-slate-500 dark:border-slate-800 line-through'
                                   : isBm
                                   ? 'bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/50'
+                                  : isBrig
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/50'
                                   : 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-slate-800 dark:text-amber-300 dark:border-slate-700'
                               }`}
                             >
@@ -419,6 +424,41 @@ export const CallsTable: React.FC<CallsTableProps> = ({
                             +{c.recursos.length - 3}
                           </span>
                         )}
+                        {(c.recursosExternos || [])
+                          .filter((ext) => (ext.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR')
+                          .slice(0, 2)
+                          .map((ext, idx) => (
+                            <span
+                              key={`ext-m-${idx}`}
+                              className="border font-mono text-[10px] px-1.5 py-0.5 rounded font-semibold bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-700/60"
+                              title={`${ext.prefixo} (${ext.unidadeNome || 'Outra Instituição'})`}
+                            >
+                              {ext.prefixo}{' '}
+                              <span className="text-indigo-500 dark:text-indigo-400 font-normal">
+                                [{ext.codigoSituacaoEmpenhoRecurso || 'ED'}]
+                              </span>
+                            </span>
+                          ))}
+                      </>
+                    ) : (c.recursosExternos || []).some(
+                        (ext) => (ext.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
+                      ) ? (
+                      <>
+                        {(c.recursosExternos || [])
+                          .filter((ext) => (ext.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR')
+                          .slice(0, 3)
+                          .map((ext, idx) => (
+                            <span
+                              key={`ext-mo-${idx}`}
+                              className="border font-mono text-[10px] px-1.5 py-0.5 rounded font-semibold bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-700/60"
+                              title={`${ext.prefixo} (${ext.unidadeNome || 'Outra Instituição'})`}
+                            >
+                              {ext.prefixo}{' '}
+                              <span className="text-indigo-500 dark:text-indigo-400 font-normal">
+                                [{ext.codigoSituacaoEmpenhoRecurso || 'ED'}]
+                              </span>
+                            </span>
+                          ))}
                       </>
                     ) : (
                       <span className="text-[11px] text-slate-500 italic">Sem empenho</span>
@@ -626,8 +666,19 @@ export const CallsTable: React.FC<CallsTableProps> = ({
                             {c.recursos.slice(0, 2).map((r, i) => {
                               const codEmp = r.codigoSituacaoEmpenhoRecurso || 'ED';
                               const empDesc = DICIONARIO_SIGLAS.empenho_situacao[codEmp] || codEmp;
-                              const isBm = r.prefixo?.trim().toUpperCase().startsWith('BM');
+                              const cat = classificarCategoriaRecursoEmpenho(r);
+                              const isBm = cat === 'BM';
+                              const isBrig = cat === 'BRIG';
                               const isTr = codEmp.toUpperCase() === 'TR';
+                              const catLabel =
+                                r.tipo ||
+                                (cat === 'BM'
+                                  ? 'Bombeiro sem viatura'
+                                  : cat === 'BRIG'
+                                  ? 'Brigadista / Equipe'
+                                  : cat === 'IND'
+                                  ? 'Registro CAD (TR)'
+                                  : 'Viatura Operacional');
                               return (
                                 <span
                                   key={i}
@@ -636,11 +687,13 @@ export const CallsTable: React.FC<CallsTableProps> = ({
                                       ? 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-900 dark:text-slate-500 dark:border-slate-800 line-through'
                                       : isBm
                                       ? 'bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800/60'
+                                      : isBrig
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60'
                                       : 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-slate-800 dark:text-amber-300 dark:border-slate-700'
                                   }`}
-                                  title={`Prefixo: ${r.prefixo} ${
-                                    isBm ? '(Bombeiro sem viatura)' : '(Viatura Operacional)'
-                                  } | Situação: ${codEmp} (${empDesc})`}
+                                  title={`Prefixo: ${r.prefixo} (${catLabel}${
+                                    r.placaMeioMaterial ? ` • Placa ${r.placaMeioMaterial}` : ''
+                                  }) | Situação: ${codEmp} (${empDesc})`}
                                 >
                                   <span>{r.prefixo}</span>
                                   <span className="text-[9px] text-slate-500 dark:text-slate-400 font-normal">
@@ -654,6 +707,49 @@ export const CallsTable: React.FC<CallsTableProps> = ({
                                 +{c.recursos.length - 2}
                               </span>
                             )}
+                            {(c.recursosExternos || [])
+                              .filter((ext) => (ext.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR')
+                              .slice(0, 2)
+                              .map((ext, idx) => {
+                                const codEmp = ext.codigoSituacaoEmpenhoRecurso || 'ED';
+                                const empDesc = DICIONARIO_SIGLAS.empenho_situacao[codEmp] || codEmp;
+                                return (
+                                  <span
+                                    key={`ext-d-${idx}`}
+                                    className="border font-mono text-[10px] px-1.5 py-0.2 rounded font-semibold inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-700/60"
+                                    title={`${ext.prefixo} (${ext.unidadeNome || 'Outra Instituição'}) | Situação: ${codEmp} (${empDesc})`}
+                                  >
+                                    <span>{ext.prefixo}</span>
+                                    <span className="text-[9px] text-indigo-500 dark:text-indigo-400 font-normal">
+                                      [{codEmp}]
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                          </div>
+                        ) : (c.recursosExternos || []).some(
+                            (ext) => (ext.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
+                          ) ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {(c.recursosExternos || [])
+                              .filter((ext) => (ext.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR')
+                              .slice(0, 2)
+                              .map((ext, idx) => {
+                                const codEmp = ext.codigoSituacaoEmpenhoRecurso || 'ED';
+                                const empDesc = DICIONARIO_SIGLAS.empenho_situacao[codEmp] || codEmp;
+                                return (
+                                  <span
+                                    key={`ext-do-${idx}`}
+                                    className="border font-mono text-[10px] px-1.5 py-0.2 rounded font-semibold inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-700/60"
+                                    title={`${ext.prefixo} (${ext.unidadeNome || 'Outra Instituição'}) | Situação: ${codEmp} (${empDesc})`}
+                                  >
+                                    <span>{ext.prefixo}</span>
+                                    <span className="text-[9px] text-indigo-500 dark:text-indigo-400 font-normal">
+                                      [{codEmp}]
+                                    </span>
+                                  </span>
+                                );
+                              })}
                           </div>
                         ) : (
                           <span className="text-slate-500 italic text-[10px]">Sem empenho</span>

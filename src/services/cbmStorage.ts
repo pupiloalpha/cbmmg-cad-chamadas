@@ -5,6 +5,7 @@ import {
   GRUPOS_NATUREZAS_CBMMG,
   normalizarCodigoMotivoIndisponibilidade,
   obterDescricaoMotivoIndisponibilidade,
+  obterDescricaoSubclasseViatura,
 } from '../data/catalogoAuxiliares';
 import { MOCK_CHAMADAS_INICIAIS } from '../data/mockChamadas';
 import {
@@ -430,6 +431,65 @@ export function obterReferenciaTemporalChamadas(chamadas: ChamadaAtiva[]): numbe
   return agora;
 }
 
+export function classificarCategoriaRecursoEmpenho(
+  r: RecursoEmpenhado
+): CategoriaRecursoBase | 'IND' {
+  const pref = (r.prefixo || '').trim().toUpperCase();
+  if (r.indeterminado || pref.startsWith('REC-') || pref.startsWith('VTR-')) {
+    return 'IND';
+  }
+  if (r.categoriaRecurso === 'VTR' || r.categoriaRecurso === 'BM' || r.categoriaRecurso === 'BRIG') {
+    return r.categoriaRecurso;
+  }
+  if (r.idMeioMaterial || r.placaMeioMaterial || r.prefixoMeioMaterial) {
+    return 'VTR';
+  }
+  if (pref.startsWith('BM')) {
+    return 'BM';
+  }
+  if (/^\d{9,11}$/.test(pref)) {
+    return 'BRIG';
+  }
+  if (obterDescricaoSubclasseViatura(pref) || /^\d{3,6}$/.test(pref) || /\d/.test(pref)) {
+    return 'VTR';
+  }
+  return 'BRIG';
+}
+
+function normalizarRecursoEmpenho(r: RecursoEmpenhado): RecursoEmpenhado {
+  const prefRaw = String(r.prefixo || '').trim();
+  const eraFallbackVtr = /^VTR-/i.test(prefRaw);
+  const eraRecSemPrefixo = /^REC-/i.test(prefRaw);
+  const indeterminado = Boolean(r.indeterminado || eraFallbackVtr || eraRecSemPrefixo);
+  const prefixo = eraFallbackVtr
+    ? `REC-${r.idRecurso || prefRaw.slice(4) || 'CAD'}`
+    : prefRaw || `REC-${r.idRecurso || 'CAD'}`;
+
+  const categoria = classificarCategoriaRecursoEmpenho({
+    ...r,
+    prefixo,
+    indeterminado,
+  });
+
+  const tipo =
+    r.tipo ||
+    (categoria === 'IND'
+      ? 'Registro CAD sem prefixo (TR)'
+      : categoria === 'BM'
+      ? 'Bombeiro militar a pé / sem viatura'
+      : categoria === 'BRIG'
+      ? 'Brigadista / Equipe / Posto'
+      : obterDescricaoSubclasseViatura(prefixo) || 'Viatura Operacional');
+
+  return {
+    ...r,
+    prefixo,
+    indeterminado: indeterminado || undefined,
+    categoriaRecurso: categoria === 'IND' ? undefined : categoria,
+    tipo,
+  };
+}
+
 export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
   let codigo = c.codigoNatureza || '';
   let codigoRaw = c.codigoNaturezaRaw || '';
@@ -501,8 +561,8 @@ export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
     sitChamada = 'E';
   }
 
-  // 2.1. Substituir cálculo inferido de bombeiros por recursos empenhados (sem TR)
-  const recursosValidos = c.recursos || [];
+  // 2.1. Substituir cálculo inferido de bombeiros por recursos empenhados (sem TR) e normalizar recursos
+  const recursosValidos = (c.recursos || []).map(normalizarRecursoEmpenho);
   const recursosSemTr = recursosValidos.filter(
     (r) => (r.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
   );
@@ -566,6 +626,7 @@ export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
       unidadeResponsavelCad,
       codigoSituacaoAtendimentoChamada: sitAtend,
       codigoSituacaoChamada: sitChamada,
+      recursos: recursosValidos,
       totalBombeiros: totalRecursosSemTr,
     };
   }
@@ -596,6 +657,7 @@ export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
     unidadeResponsavelCad,
     codigoSituacaoAtendimentoChamada: sitAtend,
     codigoSituacaoChamada: sitChamada,
+    recursos: recursosValidos,
     totalBombeiros: totalRecursosSemTr,
   };
 }
@@ -1092,13 +1154,7 @@ export async function sincronizarProxyReverso(
   ]);
   sincronizarCatalogosAuxiliares().catch(() => {});
 
-  // Enriquecer chamadas com tabela oficial de naturezas CAD, COB, BBM, coordenadas e tempos
-  const refDadosMs = extrairReferenciaDadosMs(jsonResposta);
-  salvarReferenciaDadosMs(refDadosMs);
-  const enriquecidas = chamadasBrutas.map((item) => enriquecerChamada(item, refDadosMs));
-  salvarChamadasArmazenadas(enriquecidas);
-
-  // Extrair e persistir base completa de recursos ativos (viaturas + BM + brigadistas)
+  // Extrair e persistir base completa de recursos ativos (viaturas + BM + brigadistas) antes das chamadas para cruzamento por idRecurso
   const recursosBrutos = extrairRecursosDeJson(jsonResposta);
   const recursosNormalizados =
     recursosBrutos.length > 0
@@ -1107,6 +1163,21 @@ export async function sincronizarProxyReverso(
   if (recursosBrutos.length > 0) {
     salvarRecursosArmazenados(recursosNormalizados);
   }
+
+  const mapaRecursosPorId = new Map<string, RecursoCadAtivo>();
+  for (const rec of recursosNormalizados) {
+    if (rec?.id !== undefined && rec?.id !== null) {
+      mapaRecursosPorId.set(String(rec.id), rec);
+    }
+  }
+
+  // Enriquecer chamadas com tabela oficial de naturezas CAD, COB, BBM, coordenadas, tempos e base de recursos
+  const refDadosMs = extrairReferenciaDadosMs(jsonResposta);
+  salvarReferenciaDadosMs(refDadosMs);
+  const enriquecidas = chamadasBrutas.map((item) =>
+    enriquecerChamada(item, refDadosMs, mapaRecursosPorId)
+  );
+  salvarChamadasArmazenadas(enriquecidas);
 
   return {
     sucesso: true,
@@ -2325,7 +2396,11 @@ function normalizarTexto(txt: string): string {
 // ENRIQUECIMENTO INTELIGENTE DE OCORRÊNCIAS
 // ==========================================
 
-export function enriquecerChamada(chamadaRaw: any, referenciaMs?: number): ChamadaAtiva {
+export function enriquecerChamada(
+  chamadaRaw: any,
+  referenciaMs?: number,
+  mapaRecursosPorId?: Map<string, RecursoCadAtivo>
+): ChamadaAtiva {
   const r = chamadaRaw || {};
 
   // 1. Número e Identificador
@@ -2558,9 +2633,9 @@ export function enriquecerChamada(chamadaRaw: any, referenciaMs?: number): Chama
     letraGrupoNatureza = 'S';
   }
 
-  // 7. Recursos Empenhados e Bombeiros
+  // 7. Recursos Empenhados e Bombeiros (CBMMG idOrgao === '2') + Recursos de Outras Instituições (PMMG/PCMG)
   const recursos: RecursoEmpenhado[] = [];
-  let totalBombeiros = 0;
+  const recursosExternos: RecursoEmpenhado[] = [];
 
   // Analisar atendimentos e empenhos da chamada
   const atendimentosRaw =
@@ -2591,27 +2666,141 @@ export function enriquecerChamada(chamadaRaw: any, referenciaMs?: number): Chama
 
   for (const at of listaAtendimentosOrdenada) {
     if (!at) continue;
+    const org =
+      at.idOrgao !== undefined && at.idOrgao !== null ? String(at.idOrgao).trim() : '';
+
     const empenhosObj = at.dadosVigentesEmpenhosRecursos?.dadosVigentesEmpenhoRecursoChamadaV1;
     const empenhosLista = Array.isArray(empenhosObj) ? empenhosObj : empenhosObj ? [empenhosObj] : [];
 
-    for (const emp of empenhosLista) {
-      const prefixo = emp.prefixo || emp.prefixoMeioMaterial || `VTR-${emp.idRecurso || 'CAD'}`;
-      const componentesObj = emp.dadosVigentesComponenteRecursoV1 || emp.componentes || [];
-      const componentesLista = Array.isArray(componentesObj) ? componentesObj : [componentesObj];
-      const militares = componentesLista.map((c: any) => c?.nomePessoa || c?.nome || 'Militar CBMMG');
-      const qtdMilitares = militares.length > 0 ? militares.length : 3;
-      totalBombeiros += qtdMilitares;
+    // Empenhos de outras instituições integradas (PMMG idOrgao='0', PCMG idOrgao='1', etc.)
+    // são preservados separadamente em recursosExternos para exibição no mapa e boletim da chamada,
+    // sem inflar os KPIs de frota/efetivo do CBMMG.
+    if (org && org !== '2') {
+      const orgaoSigla =
+        org === '0' ? 'PMMG' : org === '1' ? 'PCMG' : `ORG-${org}`;
+      const orgaoNome =
+        org === '0'
+          ? 'Polícia Militar de Minas Gerais (PMMG)'
+          : org === '1'
+          ? 'Polícia Civil de Minas Gerais (PCMG)'
+          : `Órgão Integrado CAD (${org})`;
+      const prefixoPadrao =
+        org === '0' ? 'VTR-PMMG' : org === '1' ? 'VTR-PCMG' : `VTR-${orgaoSigla}`;
 
-      const empUnidadeId = emp.idUnidadeServico || idUnidadeServico;
+      for (const emp of empenhosLista) {
+        const prefixoExt = String(
+          emp.prefixo || emp.prefixoMeioMaterial || emp.placaMeioMaterial || prefixoPadrao
+        ).trim();
+        recursosExternos.push({
+          idRecurso: String(emp.idRecurso || emp.id || `${prefixoPadrao}-${recursosExternos.length + 1}`),
+          prefixo: prefixoExt,
+          tipo: `Viatura ${orgaoSigla} (Outra Instituição)`,
+          idOrgao: org,
+          orgaoSigla,
+          codigoSituacaoEmpenhoRecurso: (emp.codigoSituacaoEmpenhoRecurso || emp.codigoSituacaoRecurso || 'ED') as CodigoSituacaoEmpenho,
+          codigoSituacaoRecurso: (emp.codigoSituacaoRecurso || 'ED') as CodigoSituacaoEmpenho,
+          unidadeNome: orgaoNome,
+          dataHoraAtivacao: emp.dataHoraInicio
+            ? new Date(parseInt(String(emp.dataHoraInicio), 10)).toISOString()
+            : undefined,
+        });
+      }
+      continue;
+    }
+
+    for (const emp of empenhosLista) {
+      const recBase =
+        emp.idRecurso !== undefined && emp.idRecurso !== null
+          ? mapaRecursosPorId?.get(String(emp.idRecurso))
+          : undefined;
+
+      const prefixoBruto = String(
+        emp.prefixo ||
+          recBase?.prefixo ||
+          emp.prefixoMeioMaterial ||
+          recBase?.prefixoMeioMaterial ||
+          emp.placaMeioMaterial ||
+          recBase?.placaMeioMaterial ||
+          ''
+      ).trim();
+
+      const indeterminado = !prefixoBruto;
+      const prefixo = prefixoBruto || `REC-${emp.idRecurso || 'CAD'}`;
+
+      const componentesObj = emp.dadosVigentesComponenteRecursoV1 || emp.componentes || [];
+      const componentesLista = Array.isArray(componentesObj)
+        ? componentesObj.filter(Boolean)
+        : componentesObj
+        ? [componentesObj]
+        : [];
+      const militares = componentesLista
+        .map((c: any) => c?.nomePessoa || c?.nome)
+        .filter(Boolean) as string[];
+      const hasBmComp = componentesLista.some((c: any) =>
+        String(c?.codigoPessoa || '').trim().toUpperCase().startsWith('BM')
+      );
+      const qtdMilitares = militares.length || recBase?.componentesQtd || 0;
+
+      const empUnidadeId = emp.idUnidadeServico || recBase?.idUnidadeServico || idUnidadeServico;
       const cadUnRec = obterUnidadeCadPorId(empUnidadeId);
+
+      const placaMeioMaterial =
+        (emp.placaMeioMaterial ? String(emp.placaMeioMaterial).trim() : undefined) ||
+        recBase?.placaMeioMaterial;
+      const prefixoMeioMaterial =
+        (emp.prefixoMeioMaterial ? String(emp.prefixoMeioMaterial).trim() : undefined) ||
+        recBase?.prefixoMeioMaterial;
+      const complementoPrefixo =
+        (emp.complementoPrefixo ? String(emp.complementoPrefixo).trim() : undefined) ||
+        recBase?.complementoPrefixo;
+      const idMeioMaterial =
+        (emp.idMeioMaterial ? String(emp.idMeioMaterial) : undefined) ||
+        recBase?.idMeioMaterial;
+      const idTipoRecurso =
+        (emp.idTipoRecurso ? String(emp.idTipoRecurso) : undefined) ||
+        recBase?.idTipoRecurso;
+
+      const prefixoUp = prefixo.toUpperCase();
+      let categoriaRecurso: CategoriaRecursoBase | undefined = undefined;
+      if (!indeterminado) {
+        if (recBase?.categoriaRecurso) {
+          categoriaRecurso = recBase.categoriaRecurso;
+        } else if (idMeioMaterial || placaMeioMaterial || prefixoMeioMaterial) {
+          categoriaRecurso = 'VTR';
+        } else if (prefixoUp.startsWith('BM') || hasBmComp) {
+          categoriaRecurso = 'BM';
+        } else if (/^\d{9,11}$/.test(prefixoUp)) {
+          categoriaRecurso = 'BRIG';
+        } else if (obterDescricaoSubclasseViatura(prefixoUp) || /\d/.test(prefixoUp)) {
+          categoriaRecurso = 'VTR';
+        } else {
+          categoriaRecurso = 'BRIG';
+        }
+      }
+
+      const tipo = indeterminado
+        ? 'Registro CAD sem prefixo (TR)'
+        : categoriaRecurso === 'BM'
+        ? 'Bombeiro militar a pé / sem viatura'
+        : categoriaRecurso === 'BRIG'
+        ? 'Brigadista / Equipe / Posto'
+        : obterDescricaoSubclasseViatura(prefixo) || 'Viatura Operacional';
 
       recursos.push({
         idRecurso: String(emp.idRecurso || emp.id || prefixo),
         prefixo,
+        tipo,
+        categoriaRecurso,
+        idTipoRecurso,
+        idMeioMaterial,
+        placaMeioMaterial,
+        prefixoMeioMaterial,
+        complementoPrefixo,
+        indeterminado: indeterminado || undefined,
         codigoSituacaoEmpenhoRecurso: (emp.codigoSituacaoEmpenhoRecurso || emp.codigoSituacaoRecurso || 'ED') as CodigoSituacaoEmpenho,
         codigoSituacaoRecurso: (emp.codigoSituacaoRecurso || 'ED') as CodigoSituacaoEmpenho,
         idUnidadeServico: empUnidadeId,
-        unidadeNome: cadUnRec?.descricao || r.bbm || 'CBMMG',
+        unidadeNome: cadUnRec?.descricao || recBase?.nomeUnidade || r.bbm || 'CBMMG',
         componentes: qtdMilitares,
         nomesMilitares: militares,
         dataHoraAtivacao: emp.dataHoraInicio ? new Date(parseInt(String(emp.dataHoraInicio), 10)).toISOString() : undefined,
@@ -2769,6 +2958,7 @@ export function enriquecerChamada(chamadaRaw: any, referenciaMs?: number): Chama
     dataHoraSituacaoAtual,
     eventoAssociado,
     recursos,
+    recursosExternos: recursosExternos.length > 0 ? recursosExternos : undefined,
     totalBombeiros: totalRecursosSemTr,
     tempoDecorridoMinutos,
     historicoObservacoes: historicosFinais,
@@ -2988,6 +3178,17 @@ export function filtrarChamadas(chamadas: ChamadaAtiva[], filtros: FiltrosOperac
             normalizarParaBusca(sitEmp).includes(q) ||
             normalizarParaBusca(descEmp).includes(q)
           );
+        }) ||
+        (c.recursosExternos || []).some((rec) => {
+          const sitEmp = rec.codigoSituacaoEmpenhoRecurso || 'ED';
+          const descEmp = DICIONARIO_SIGLAS.empenho_situacao[sitEmp] || '';
+          return (
+            normalizarParaBusca(rec.prefixo).includes(q) ||
+            (rec.orgaoSigla && normalizarParaBusca(rec.orgaoSigla).includes(q)) ||
+            (rec.unidadeNome && normalizarParaBusca(rec.unidadeNome).includes(q)) ||
+            normalizarParaBusca(sitEmp).includes(q) ||
+            normalizarParaBusca(descEmp).includes(q)
+          );
         });
       if (!match) return false;
     }
@@ -3040,10 +3241,10 @@ export function calcularKPIs(chamadas: ChamadaAtiva[]): KpiOperacional {
 
       recursosEmpenhados++;
 
-      const prefixo = (r.prefixo || '').trim().toUpperCase();
-      if (prefixo.startsWith('BM')) {
+      const cat = classificarCategoriaRecursoEmpenho(r);
+      if (cat === 'BM') {
         bombeirosSemViatura++;
-      } else {
+      } else if (cat === 'VTR') {
         viaturasAtivas++;
       }
     }

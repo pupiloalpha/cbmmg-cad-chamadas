@@ -5,6 +5,7 @@ import {
   CORES_SITUACAO_EMPENHO,
   DICIONARIO_SIGLAS,
 } from '../data/catalogoAuxiliares';
+import { classificarCategoriaRecursoEmpenho } from '../services/cbmStorage';
 import {
   X,
   MapPin,
@@ -44,6 +45,12 @@ export const CallDetailModal: React.FC<CallDetailModalProps> = ({ chamada, onClo
     chamada.codigoOrigemChamada;
 
   const copiarDados = () => {
+    const extTexto =
+      chamada.recursosExternos && chamada.recursosExternos.length > 0
+        ? `\nOutras Instituições: ${chamada.recursosExternos
+            .map((r) => `${r.prefixo} [${r.codigoSituacaoEmpenhoRecurso || 'ED'}]`)
+            .join(', ')}`
+        : '';
     const texto = `CBMMG CAD - Ocorrência: ${chamada.numeroOcorrencia}
 Natureza: ${chamada.descricaoNatureza}
 Status: ${sitTexto}
@@ -53,7 +60,7 @@ Unidade: ${chamada.cob} • ${chamada.bbm}${chamada.ciaInd ? ` • ${chamada.cia
         ? `\nÁrea Territorial: ${chamada.areaCob} • ${chamada.areaBbm}${chamada.areaCiaInd ? ` • ${chamada.areaCiaInd}` : ''}`
         : ''
     }
-Recursos: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}`;
+Recursos CBMMG: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}${extTexto}`;
     navigator.clipboard.writeText(texto);
     setCopiado(true);
     setTimeout(() => setCopiado(false), 2000);
@@ -264,10 +271,16 @@ Recursos: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}`;
                 (r) => (r.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
               );
               const viaturasAtivasQtd = recursosAtivosSemTr.filter(
-                (r) => !r.prefixo?.trim().toUpperCase().startsWith('BM')
+                (r) => classificarCategoriaRecursoEmpenho(r) === 'VTR'
               ).length;
               const bombeirosSemVtrQtd = recursosAtivosSemTr.filter(
-                (r) => r.prefixo?.trim().toUpperCase().startsWith('BM')
+                (r) => classificarCategoriaRecursoEmpenho(r) === 'BM'
+              ).length;
+              const brigEquipesQtd = recursosAtivosSemTr.filter(
+                (r) => classificarCategoriaRecursoEmpenho(r) === 'BRIG'
+              ).length;
+              const externosAtivosQtd = (chamada.recursosExternos || []).filter(
+                (r) => (r.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
               ).length;
               return (
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -277,7 +290,10 @@ Recursos: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}`;
                   </span>
                   <span className="text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-1">
                     <Users className="w-3 h-3 text-slate-500 dark:text-slate-400" />
-                    {recursosAtivosSemTr.length} recursos empenhados ({viaturasAtivasQtd} viaturas{bombeirosSemVtrQtd > 0 ? `, ${bombeirosSemVtrQtd} BM a pé` : ''})
+                    {recursosAtivosSemTr.length} recursos CBMMG ({viaturasAtivasQtd} viaturas
+                    {bombeirosSemVtrQtd > 0 ? `, ${bombeirosSemVtrQtd} BM a pé` : ''}
+                    {brigEquipesQtd > 0 ? `, ${brigEquipesQtd} brig./equipe` : ''}
+                    {externosAtivosQtd > 0 ? ` + ${externosAtivosQtd} outra(s) inst.` : ''})
                   </span>
                 </div>
               );
@@ -285,20 +301,36 @@ Recursos: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}`;
 
             {chamada.recursos.length === 0 ? (
               <p className="text-slate-500 italic py-2">
-                Nenhum recurso empenhado no momento. Ocorrência aguardando disponibilidade de guarnição.
+                Nenhum recurso CBMMG empenhado no momento.
+                {chamada.recursosExternos && chamada.recursosExternos.length > 0
+                  ? ' Há viatura(s) de outra instituição vinculada(s) abaixo.'
+                  : ' Ocorrência aguardando disponibilidade de guarnição.'}
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {chamada.recursos.map((r, i) => {
-                  const isBm = (r.prefixo || '').trim().toUpperCase().startsWith('BM');
+                  const cat = classificarCategoriaRecursoEmpenho(r);
+                  const isBm = cat === 'BM';
+                  const isBrig = cat === 'BRIG';
+                  const isInd = cat === 'IND';
                   return (
                     <div
                       key={i}
                       className="bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2"
                     >
                       <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-amber-700 dark:text-amber-400 text-xs">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`font-mono font-bold text-xs ${
+                              isBm
+                                ? 'text-blue-700 dark:text-blue-400'
+                                : isBrig
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : isInd
+                                ? 'text-slate-500 dark:text-slate-400'
+                                : 'text-amber-700 dark:text-amber-400'
+                            }`}
+                          >
                             {r.prefixo}
                           </span>
                           {isBm && (
@@ -309,9 +341,32 @@ Recursos: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}`;
                               BM sem Viatura
                             </span>
                           )}
+                          {isBrig && (
+                            <span
+                              className="text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700/50 px-1 py-0.2 rounded"
+                              title="Brigadista / Equipe / Posto sem meio material vinculado"
+                            >
+                              Brig./Equipe
+                            </span>
+                          )}
+                          {isInd && (
+                            <span
+                              className="text-[9px] font-semibold bg-slate-100 text-slate-600 border border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 px-1 py-0.2 rounded"
+                              title="Registro histórico de empenho terminado (TR) sem prefixo informado pela API CAD"
+                            >
+                              Sem prefixo CAD
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-700 dark:text-slate-300 font-medium">
-                          {isBm ? 'Bombeiro militar a pé / sem viatura' : r.tipo || 'Viatura Operacional'}
+                          {isBm
+                            ? 'Bombeiro militar a pé / sem viatura'
+                            : isBrig
+                            ? r.tipo || 'Brigadista / Equipe / Posto'
+                            : isInd
+                            ? r.tipo || 'Registro CAD sem prefixo (TR)'
+                            : r.tipo || 'Viatura Operacional'}
+                          {r.placaMeioMaterial ? ` • ${r.placaMeioMaterial}` : ''}
                         </div>
                         <div className="text-[10px] text-slate-500 mt-0.5">
                           {r.unidadeNome || 'CBMMG'}
@@ -340,6 +395,62 @@ Recursos: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}`;
                 );
               })}
             </div>
+            )}
+
+            {chamada.recursosExternos && chamada.recursosExternos.length > 0 && (
+              <div className="pt-2.5 mt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1">
+                    <Shield className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                    Viaturas de Outras Instituições ({chamada.recursosExternos.length})
+                  </span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                    Integração SIDS / CAD (não contabilizadas na frota CBMMG)
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {chamada.recursosExternos.map((r, i) => {
+                    const codEmp = (r.codigoSituacaoEmpenhoRecurso || 'ED').toUpperCase();
+                    const descEmp = DICIONARIO_SIGLAS.empenho_situacao[codEmp] || codEmp;
+                    const corEmp = CORES_SITUACAO_EMPENHO[codEmp] || {
+                      bg: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+                      dot: 'bg-slate-500 dark:bg-slate-400',
+                    };
+                    return (
+                      <div
+                        key={`ext-${i}`}
+                        className="bg-indigo-50/70 dark:bg-indigo-950/25 p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-800/50 flex items-start justify-between gap-2"
+                      >
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-bold text-xs text-indigo-800 dark:text-indigo-300">
+                              {r.prefixo}
+                            </span>
+                            <span className="text-[9px] font-semibold bg-indigo-100 text-indigo-800 border border-indigo-300 dark:bg-indigo-900/70 dark:text-indigo-200 dark:border-indigo-700/60 px-1 py-0.2 rounded">
+                              {r.orgaoSigla || 'Outra Inst.'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-700 dark:text-slate-300 font-medium">
+                            {r.tipo || 'Viatura de Outra Instituição'}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {r.unidadeNome || 'Órgão Integrado SIDS'}
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end">
+                          <span
+                            title={`Situação do recurso: ${descEmp}`}
+                            className={`text-[10px] font-mono font-medium px-2 py-0.5 rounded-full border flex items-center gap-1.5 shadow-sm ${corEmp.bg}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${corEmp.dot}`} />
+                            <strong>{codEmp}</strong> • {descEmp}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 

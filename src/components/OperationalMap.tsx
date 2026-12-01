@@ -257,7 +257,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
       recBox.className = 'mb-2';
       const recTitle = document.createElement('div');
       recTitle.className = 'text-[10px] text-slate-500 uppercase font-semibold mb-1';
-      recTitle.textContent = 'Viaturas e Recursos:';
+      recTitle.textContent = 'Viaturas e Recursos (CBMMG):';
       const recWrap = document.createElement('div');
       recWrap.className = 'flex flex-wrap gap-1';
 
@@ -265,11 +265,14 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
         c.recursos.forEach((r) => {
           const codEmp = r.codigoSituacaoEmpenhoRecurso || 'ED';
           const empDesc = DICIONARIO_SIGLAS.empenho_situacao[codEmp] || codEmp;
+          const tipoDet = r.tipo ? ` (${r.tipo}${r.placaMeioMaterial ? ` • ${r.placaMeioMaterial}` : ''})` : '';
 
           const badge = document.createElement('span');
           badge.className =
-            'bg-slate-700 text-amber-300 px-1.5 py-0.5 rounded text-[11px] font-mono mr-1 inline-block';
-          badge.title = `Situação de Empenho (${codEmp}): ${empDesc}`;
+            codEmp.toUpperCase() === 'TR'
+              ? 'bg-slate-600 text-slate-300 line-through px-1.5 py-0.5 rounded text-[11px] font-mono mr-1 inline-block'
+              : 'bg-slate-700 text-amber-300 px-1.5 py-0.5 rounded text-[11px] font-mono mr-1 inline-block';
+          badge.title = `${r.prefixo}${tipoDet} | Situação (${codEmp}): ${empDesc}`;
           badge.append(document.createTextNode(`${r.prefixo} `));
 
           const inner = document.createElement('span');
@@ -281,10 +284,42 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
       } else {
         const emptyRec = document.createElement('span');
         emptyRec.className = 'text-slate-400 italic text-xs';
-        emptyRec.textContent = 'Nenhum recurso empenhado ainda';
+        emptyRec.textContent = c.recursosExternos?.length
+          ? 'Nenhum recurso CBMMG empenhado'
+          : 'Nenhum recurso empenhado ainda';
         recWrap.appendChild(emptyRec);
       }
       recBox.append(recTitle, recWrap);
+
+      if (c.recursosExternos && c.recursosExternos.length > 0) {
+        const extTitle = document.createElement('div');
+        extTitle.className = 'text-[10px] text-indigo-700 uppercase font-semibold mt-1.5 mb-1';
+        extTitle.textContent = 'Outras Instituições (Integração SIDS):';
+        const extWrap = document.createElement('div');
+        extWrap.className = 'flex flex-wrap gap-1';
+
+        c.recursosExternos.forEach((r) => {
+          const codEmp = r.codigoSituacaoEmpenhoRecurso || 'ED';
+          const empDesc = DICIONARIO_SIGLAS.empenho_situacao[codEmp] || codEmp;
+          const isTr = codEmp.toUpperCase() === 'TR';
+
+          const badge = document.createElement('span');
+          badge.className = isTr
+            ? 'bg-slate-600 text-slate-300 line-through px-1.5 py-0.5 rounded text-[11px] font-mono mr-1 inline-block'
+            : 'bg-indigo-900 text-sky-200 border border-indigo-400/50 px-1.5 py-0.5 rounded text-[11px] font-mono mr-1 inline-block';
+          badge.title = `${r.prefixo} (${r.unidadeNome || r.orgaoSigla || 'Outra Instituição'}) | Situação (${codEmp}): ${empDesc}`;
+          badge.append(document.createTextNode(`${r.prefixo} `));
+
+          const inner = document.createElement('span');
+          inner.className = 'text-[9px] text-indigo-200 font-bold';
+          inner.textContent = `[${codEmp} - ${empDesc}]`;
+          badge.appendChild(inner);
+          extWrap.appendChild(badge);
+        });
+
+        recBox.append(extTitle, extWrap);
+      }
+
       popupEl.appendChild(recBox);
 
       const detailsBtn = document.createElement('button');

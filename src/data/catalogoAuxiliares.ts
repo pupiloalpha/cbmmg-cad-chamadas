@@ -62,6 +62,74 @@ export const DICIONARIO_SIGLAS = {
   } as Record<string, string>,
 };
 
+// Subclasses oficiais de viaturas CBMMG (Carta de Situação da Frota) + siglas operacionais vigentes no CAD
+export const SUBCLASSES_VIATURA_CBMMG: Record<string, string> = {
+  ABT: 'Auto Bomba Tanque',
+  ABTS: 'Auto Bomba Tanque Salvamento',
+  ABTF: 'Auto Bomba Tanque Florestal',
+  ABS: 'Auto Bomba Salvamento',
+  ABSR: 'Auto Bomba Salvamento e Resgate',
+  ACA: 'Auto Comando de Área',
+  ACE: 'Auto Caçamba Elevatória',
+  ACIF: 'Auto Combate Incêndio Florestal',
+  AE: 'Auto Escola',
+  AEM: 'Auto Escada Mecânica',
+  AJ: 'Auto Jamanta',
+  AMA: 'Ambulância Administrativa',
+  AMB: 'Ambulância',
+  APE: 'Auto Plataforma Escada',
+  APF: 'Auto Patrulha Florestal (CAD)',
+  APP: 'Auto Produtos Perigosos',
+  APV: 'Auto Prevenção e Vistoria',
+  AR: 'Auto Reboque',
+  ARC: 'Aeronave Arcanjo (BOA)',
+  ASF: 'Auto Salvamento Florestal',
+  ASL: 'Auto Salvamento Leve',
+  ASM: 'Auto Salvamento Médio',
+  ASP: 'Auto Salvamento Pesado',
+  AT: 'Auto Tanque',
+  ATB: 'Auto Tanque Bomba',
+  ATF: 'Auto Transporte Florestal',
+  MB: 'Motocicleta de Bombeiro',
+  MO: 'Motocicleta Operacional',
+  MR: 'Moto Resgate (CAD)',
+  SIB: 'Sistema de Inteligência de Bombeiro',
+  TAN: 'Transporte de Animais',
+  TC: 'Transporte de Carga',
+  TCA: 'Transporte de Combustível de Aviação',
+  TE: 'Transporte Especializado',
+  TLP: 'Transporte Leve de Pessoal',
+  TP: 'Transporte de Pessoal',
+  TPA: 'Transporte de Pessoal e Apoio (CAD)',
+  TPO: 'Transporte de Pessoal Operacional (CAD)',
+  TPP: 'Transporte Pesado de Pessoal',
+  UR: 'Unidade de Resgate',
+  USA: 'Unidade de Suporte Avançado',
+  VOB: 'Viatura Operacional de Bombeiro (CAD)',
+  VPR: 'Veículo de Pronta Resposta',
+  VRM: 'Veículo de Rota de Manutenção',
+  VSP: 'Viatura de Salvamento e Prevenção',
+};
+
+const SIGLAS_VIATURA_ORDENADAS = Object.keys(SUBCLASSES_VIATURA_CBMMG).sort(
+  (a, b) => b.length - a.length
+);
+
+export function obterDescricaoSubclasseViatura(prefixo?: string): string | undefined {
+  const limpo = (prefixo || '').trim().toUpperCase();
+  if (!limpo) return undefined;
+  const semPrefixoBg = limpo.replace(/^BG[-\s]+/, '');
+  for (const sigla of SIGLAS_VIATURA_ORDENADAS) {
+    if (
+      semPrefixoBg === sigla ||
+      new RegExp(`^${sigla}(?:[-\\s0-9]|$)`).test(semPrefixoBg)
+    ) {
+      return SUBCLASSES_VIATURA_CBMMG[sigla];
+    }
+  }
+  return undefined;
+}
+
 // Catálogo oficial de motivos de indisponibilidade de recursos (Indisponibilidade_68656573.csv)
 export const MOTIVOS_INDISPONIBILIDADE_RECURSO: Record<string, string> = {
   '1': 'VIATURA DUPLICADA',
