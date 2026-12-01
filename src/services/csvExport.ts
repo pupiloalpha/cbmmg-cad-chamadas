@@ -1,6 +1,13 @@
-import { DICIONARIO_SIGLAS, obterDescricaoSituacaoAtendimento } from '../data/catalogoAuxiliares';
+import {
+  DICIONARIO_SIGLAS,
+  formatarDescricaoMotivoIndisponibilidade,
+  normalizarCodigoMotivoIndisponibilidade,
+  obterDescricaoSituacaoAtendimento,
+  obterDescricaoSubclasseViatura,
+} from '../data/catalogoAuxiliares';
 import { ChamadaAtiva, RecursoCadAtivo, RecursoEmpenhoBase } from '../types/cbm';
 import {
+  classificarCategoriaRecursoEmpenho,
   formatarNumeroChamadaCad,
   obterReferenciaTemporalChamadas,
   parseDataCadParaIso,
@@ -116,6 +123,9 @@ export function exportarChamadasParaCSV(
     'Relação Chuva',
     'Origem Acionamento',
     'Qtd. Recursos',
+    'Qtd. Viaturas CBMMG',
+    'Qtd. BM sem Viatura',
+    'Outras Instituições (SIDS)',
     'Tempo Decorrido (min)',
   ];
 
@@ -168,6 +178,20 @@ export function exportarChamadasParaCSV(
         ? `${c.relacaoChuva === 'direta' ? 'Direta' : 'Correlata'}${c.motivoChuva ? ` (${c.motivoChuva})` : ''}`
         : 'Não';
 
+      const recursosSemTr = c.recursos.filter(
+        (r) => (r.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
+      );
+      const viaturasQtd = recursosSemTr.filter(
+        (r) => classificarCategoriaRecursoEmpenho(r) === 'VTR'
+      ).length;
+      const bmSemVtrQtd = recursosSemTr.filter(
+        (r) => classificarCategoriaRecursoEmpenho(r) === 'BM'
+      ).length;
+      const externosStr = (c.recursosExternos || [])
+        .filter((ext) => (ext.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR')
+        .map((ext) => `${ext.prefixo} [${ext.codigoSituacaoEmpenhoRecurso || 'ED'}]`)
+        .join(', ');
+
       colunasCad.push(
         c.endereco.municipio,
         c.cob,
@@ -178,6 +202,9 @@ export function exportarChamadasParaCSV(
         relChuva,
         origem,
         String(c.totalBombeiros),
+        String(viaturasQtd),
+        String(bmSemVtrQtd),
+        externosStr || '-',
         String(c.tempoDecorridoMinutos || 0)
       );
     }
@@ -246,10 +273,12 @@ export function exportarRecursosParaCSV(
         if (!mapaEmpenhosPorRecursoId.has(key)) mapaEmpenhosPorRecursoId.set(key, []);
         mapaEmpenhosPorRecursoId.get(key)!.push(item);
       }
-      if (emp.prefixo) {
+      if (emp.prefixo && !emp.indeterminado) {
         const pKey = emp.prefixo.trim().toUpperCase();
-        if (!mapaEmpenhosPorPrefixo.has(pKey)) mapaEmpenhosPorPrefixo.set(pKey, []);
-        mapaEmpenhosPorPrefixo.get(pKey)!.push(item);
+        if (!pKey.startsWith('REC-')) {
+          if (!mapaEmpenhosPorPrefixo.has(pKey)) mapaEmpenhosPorPrefixo.set(pKey, []);
+          mapaEmpenhosPorPrefixo.get(pKey)!.push(item);
+        }
       }
     }
   }
@@ -259,6 +288,7 @@ export function exportarRecursosParaCSV(
     'Prefixo',
     'Complemento',
     'Categoria',
+    'Tipo / Subclasse Viatura',
     'Código Tipo Recurso',
     'ID Meio Material',
     'Placa',
@@ -306,9 +336,15 @@ export function exportarRecursosParaCSV(
             .join(' | ')
         : (r.nomesComponentes || []).join(' | ');
 
-    // Consolida empenhos da base do recurso + cruzamento com chamadas ativas
-    let empenhos: RecursoEmpenhoBase[] = r.empenhosNaoEncerrados ? [...r.empenhosNaoEncerrados] : [];
-    if (empenhos.length === 0 && (r.idChamadaEmpenho || r.empenhoSituacao)) {
+    // Consolida empenhos ativos (sem TR) da base do recurso + cruzamento com chamadas ativas
+    let empenhos: RecursoEmpenhoBase[] = (r.empenhosNaoEncerrados || []).filter(
+      (e) => (e.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
+    );
+    if (
+      empenhos.length === 0 &&
+      (r.idChamadaEmpenho || r.empenhoSituacao) &&
+      (r.empenhoSituacao || '').toUpperCase() !== 'TR'
+    ) {
       empenhos = [
         {
           idChamada: r.idChamadaEmpenho || '',
@@ -317,9 +353,12 @@ export function exportarRecursosParaCSV(
       ];
     }
     if (empenhos.length === 0) {
+      const prefUp = r.prefixo.trim().toUpperCase();
+      const prefMatUp = (r.prefixoMeioMaterial || '').trim().toUpperCase();
       const viaChamadas =
         mapaEmpenhosPorRecursoId.get(String(r.id)) ||
-        mapaEmpenhosPorPrefixo.get(r.prefixo.trim().toUpperCase()) ||
+        (!prefUp.startsWith('REC-') ? mapaEmpenhosPorPrefixo.get(prefUp) : undefined) ||
+        (prefMatUp ? mapaEmpenhosPorPrefixo.get(prefMatUp) : undefined) ||
         [];
       if (viaChamadas.length > 0) {
         empenhos = viaChamadas.map((vc) => ({
@@ -393,11 +432,34 @@ export function exportarRecursosParaCSV(
       }
     }
 
+    const tipoSubclasse =
+      r.categoriaRecurso === 'VTR'
+        ? obterDescricaoSubclasseViatura(r.prefixo) ||
+          obterDescricaoSubclasseViatura(r.prefixoMeioMaterial) ||
+          'Viatura Operacional'
+        : r.categoriaRecurso === 'BM'
+        ? 'Bombeiro militar a pé / sem viatura'
+        : 'Brigadista / Equipe / Posto';
+
+    const codIndisponibilidade =
+      r.codigoSituacaoRecurso === 'I'
+        ? normalizarCodigoMotivoIndisponibilidade(r.idMotivoIndisponibilidadeRecurso) || ''
+        : '';
+    const motivoIndisponibilidade =
+      r.codigoSituacaoRecurso === 'I'
+        ? formatarDescricaoMotivoIndisponibilidade(
+            codIndisponibilidade || undefined,
+            r.motivoIndisponibilidadeDescricao ||
+              (codIndisponibilidade ? undefined : 'MOTIVO NAO INFORMADO')
+          )
+        : '';
+
     const colunas = [
       r.id,
       r.prefixo,
       r.complementoPrefixo || '',
       formatarCategoriaRecurso(r.categoriaRecurso),
+      tipoSubclasse,
       r.idTipoRecurso || '',
       r.idMeioMaterial || '',
       r.placaMeioMaterial || '',
@@ -409,8 +471,8 @@ export function exportarRecursosParaCSV(
       r.idUnidadeServico || '',
       r.codigoSituacaoRecurso,
       formatarSituacaoRecurso(r.codigoSituacaoRecurso),
-      r.idMotivoIndisponibilidadeRecurso || '',
-      r.motivoIndisponibilidadeDescricao || '',
+      codIndisponibilidade,
+      motivoIndisponibilidade,
       r.idMotivoRestricaoEmpenho || '',
       formatarDataHoraCadCSV(r.dataHoraAtivacao),
       calcularMinutosDecorridos(r.dataHoraAtivacao, referenciaMs),

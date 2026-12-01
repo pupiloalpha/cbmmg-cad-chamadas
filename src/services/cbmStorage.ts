@@ -1294,13 +1294,24 @@ export function normalizarRecursoBase(raw: any): RecursoCadAtivo {
     String(c?.codigoPessoa || '').trim().toUpperCase().startsWith('BM')
   );
 
+  const temMeioMaterial = Boolean(
+    r.idMeioMaterial || r.placaMeioMaterial || r.prefixoMeioMaterial
+  );
+  const isCpfBrig = /^\d{9,11}$/.test(pref);
+  const temSubclasseViatura = Boolean(obterDescricaoSubclasseViatura(pref));
+
   // Regra verificada na base CAD: algumas viaturas (ex: UR04341, ASL02161) possuem idTipoRecurso 1080,
-  // portanto a presença de meio material prevalece; e idTipoRecurso !== 1080 com dígitos no prefixo captura VTRs sem idMeioMaterial (ex: UR297, ASL2163).
+  // portanto a presença de meio material ou subclasse oficial de viatura prevalece;
+  // idTipoRecurso !== 1080 com dígitos no prefixo captura VTRs sem idMeioMaterial (ex: UR297, ASL2163),
+  // excluindo prefixos vazios/sintéticos e CPFs numéricos de brigadistas.
   const isVtr =
-    Boolean(r.idMeioMaterial || r.placaMeioMaterial || r.prefixoMeioMaterial) ||
-    (String(r.idTipoRecurso || '') !== '1080' &&
-      !pref.startsWith('BM') &&
-      (!hasBmComp || /\d/.test(pref)));
+    temMeioMaterial ||
+    (!pref.startsWith('BM') &&
+      !isCpfBrig &&
+      Boolean(pref) &&
+      (temSubclasseViatura
+        ? !hasBmComp || String(r.idTipoRecurso || '') !== '1080'
+        : String(r.idTipoRecurso || '') !== '1080' && (!hasBmComp || /\d/.test(pref))));
 
   const categoriaRecurso: CategoriaRecursoBase = isVtr
     ? 'VTR'
@@ -1479,14 +1490,16 @@ export function filtrarRecursosParaExportacao(
         if (recEmp.idRecurso !== undefined && recEmp.idRecurso !== null) {
           idsRecursosEmpenhados.add(String(recEmp.idRecurso));
         }
-        if (recEmp.prefixo) {
+        if (recEmp.prefixo && !recEmp.indeterminado && !recEmp.prefixo.trim().toUpperCase().startsWith('REC-')) {
           prefixosRecursosEmpenhados.add(recEmp.prefixo.trim().toUpperCase());
         }
       }
     }
 
     lista = lista.filter((r) => {
-      const emps = r.empenhosNaoEncerrados || [];
+      const emps = (r.empenhosNaoEncerrados || []).filter(
+        (e) => (e.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
+      );
       if (emps.some((e) => e.idChamada && idsChamadasFiltradas.has(String(e.idChamada)))) {
         return true;
       }
@@ -1494,7 +1507,8 @@ export function filtrarRecursosParaExportacao(
         return true;
       }
       if (idsRecursosEmpenhados.has(String(r.id))) return true;
-      if (prefixosRecursosEmpenhados.has(r.prefixo.trim().toUpperCase())) return true;
+      const prefUp = r.prefixo.trim().toUpperCase();
+      if (!prefUp.startsWith('REC-') && prefixosRecursosEmpenhados.has(prefUp)) return true;
       return false;
     });
   }
@@ -1566,7 +1580,12 @@ export function filtrarRecursosParaExportacao(
           ch.codigoNatureza,
           ch.descricaoNatureza,
           ch.endereco?.municipio,
-          ch.endereco?.logradouro
+          ch.endereco?.logradouro,
+          ...(ch.recursosExternos || []).flatMap((ext) => [
+            ext.prefixo,
+            ext.orgaoSigla,
+            ext.unidadeNome,
+          ])
         );
       }
     }
