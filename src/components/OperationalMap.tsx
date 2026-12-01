@@ -11,22 +11,33 @@ interface OperationalMapProps {
   chamadas: ChamadaAtiva[];
   onSelectChamada: (chamada: ChamadaAtiva) => void;
   unidadeSelecionada?: string;
+  theme?: 'dark' | 'light';
 }
 
 export const OperationalMap: React.FC<OperationalMapProps> = ({
   chamadas,
   onSelectChamada,
   unidadeSelecionada,
+  theme = 'dark',
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [mapStyle, setMapStyle] = useState<'dark' | 'streets' | 'satellite'>('dark');
+  const [mapStyle, setMapStyle] = useState<'dark' | 'streets' | 'satellite'>(() =>
+    theme === 'light' ? 'streets' : 'dark'
+  );
   const [showLegenda, setShowLegenda] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
+
+  useEffect(() => {
+    setMapStyle((prev) => {
+      if (prev === 'satellite') return prev;
+      return theme === 'light' ? 'streets' : 'dark';
+    });
+  }, [theme]);
 
   // Coordenadas centrais aproximadas de Minas Gerais (Curvelo / Cordisburgo)
   const MG_CENTER: [number, number] = [-18.5, -44.5];
@@ -388,38 +399,38 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
         key="operational-map-container"
         className={
           isFullscreen
-            ? 'fixed inset-2 sm:inset-4 md:inset-6 z-[9999] rounded-2xl overflow-hidden border-2 border-red-500/80 bg-slate-900 shadow-[0_0_60px_rgba(0,0,0,0.95)]'
-            : 'relative h-[calc(100dvh-10rem)] min-h-[380px] md:h-[500px] w-full z-10 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-2xl'
+            ? 'fixed inset-2 sm:inset-4 md:inset-6 z-[9999] rounded-2xl overflow-hidden border-2 border-red-500/80 bg-slate-100 dark:bg-slate-900 shadow-[0_0_60px_rgba(0,0,0,0.95)]'
+            : 'relative h-[calc(100dvh-10rem)] min-h-[380px] md:h-[500px] w-full z-10 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 shadow-lg dark:shadow-2xl'
         }
       >
       {/* Clean Top Overlay Container (non-overlapping on mobile & desktop) */}
       <div className="absolute top-2.5 inset-x-2.5 z-[1000] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         {/* Top-Left: Map Counter Pill */}
-        <div className="pointer-events-auto flex items-center gap-2 bg-slate-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-slate-700/80 shadow-lg text-xs">
-          <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-            <Flame className="w-3.5 h-3.5 text-red-500 shrink-0" />
+        <div className="pointer-events-auto flex items-center gap-2 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-lg text-xs">
+          <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
+            <Flame className="w-3.5 h-3.5 text-red-600 dark:text-red-500 shrink-0" />
             <span className="hidden sm:inline">Mapa Operacional</span>
           </div>
-          <span className="hidden sm:inline text-slate-700">|</span>
-          <span className="text-slate-300 tabular-nums">
-            <strong className="text-white font-bold">{chamadasComCoords.length}</strong> no mapa
+          <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+          <span className="text-slate-600 dark:text-slate-300 tabular-nums">
+            <strong className="text-slate-900 dark:text-white font-bold">{chamadasComCoords.length}</strong> no mapa
           </span>
           {chamadas.length - chamadasComCoords.length > 0 && (
-            <span className="text-[11px] text-amber-400/90 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 tabular-nums">
+            <span className="text-[11px] text-amber-800 dark:text-amber-400/90 bg-amber-50 dark:bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-500/20 tabular-nums">
               +{chamadas.length - chamadasComCoords.length} sem GPS
             </span>
           )}
         </div>
 
         {/* Top-Right: Floating Action Controls */}
-        <div className="pointer-events-auto flex items-center gap-1 bg-slate-900/90 backdrop-blur-md p-1 rounded-lg border border-slate-700/80 shadow-lg">
+        <div className="pointer-events-auto flex items-center gap-1 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-1 rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-lg">
           <button
             type="button"
             onClick={ajustarAosPontos}
             title="Enquadrar todos os pontos filtrados"
-            className="p-1.5 hover:bg-slate-800 rounded text-slate-300 hover:text-white transition flex items-center gap-1 text-xs px-2 cursor-pointer"
+            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition flex items-center gap-1 text-xs px-2 cursor-pointer"
           >
-            <Navigation className="w-3.5 h-3.5 text-blue-400" />
+            <Navigation className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
             <span className="hidden md:inline">Enquadrar</span>
           </button>
 
@@ -427,19 +438,21 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
             type="button"
             onClick={centralizarMinasGerais}
             title="Visão geral de Minas Gerais"
-            className="p-1.5 hover:bg-slate-800 rounded text-slate-300 hover:text-white transition text-xs px-2 cursor-pointer"
+            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition text-xs px-2 cursor-pointer"
           >
             MG
           </button>
 
           {/* Seletor de estilo do mapa */}
-          <div className="flex items-center bg-slate-950/80 rounded-md p-0.5 border border-slate-800">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-950/80 rounded-md p-0.5 border border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setMapStyle('dark')}
               title="Camada Tática Noturna"
               className={`px-2 py-1 rounded text-[11px] font-medium transition cursor-pointer ${
-                mapStyle === 'dark' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
+                mapStyle === 'dark'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               Tático
@@ -449,7 +462,9 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
               onClick={() => setMapStyle('streets')}
               title="Camada Urbana de Vias"
               className={`px-2 py-1 rounded text-[11px] font-medium transition cursor-pointer ${
-                mapStyle === 'streets' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
+                mapStyle === 'streets'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               Vias
@@ -459,7 +474,9 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
               onClick={() => setMapStyle('satellite')}
               title="Camada Satélite"
               className={`px-2 py-1 rounded text-[11px] font-medium transition cursor-pointer ${
-                mapStyle === 'satellite' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
+                mapStyle === 'satellite'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               Satélite
@@ -474,7 +491,7 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
               isFullscreen
                 ? 'bg-red-600 hover:bg-red-500 text-white'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white'
+                : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             {isFullscreen ? (
@@ -498,23 +515,23 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
           <button
             type="button"
             onClick={() => setShowLegenda(true)}
-            className="flex items-center gap-1.5 bg-slate-950/90 hover:bg-slate-900 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-slate-800 shadow-lg text-[11px] font-medium text-slate-200 transition cursor-pointer"
+            className="flex items-center gap-1.5 bg-white/95 dark:bg-slate-950/90 hover:bg-slate-50 dark:hover:bg-slate-900 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-lg text-[11px] font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
             title="Exibir legenda das chamadas"
           >
-            <Layers className="w-3.5 h-3.5 text-slate-400" />
+            <Layers className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             <span>Legenda</span>
           </button>
         ) : (
-          <div className="bg-slate-950/92 backdrop-blur-md p-2.5 rounded-lg border border-slate-800 shadow-xl text-[11px] text-slate-300">
-            <div className="flex items-center justify-between mb-1.5 border-b border-slate-800 pb-1.5 gap-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-red-400 shrink-0" />
+          <div className="bg-white/95 dark:bg-slate-950/92 backdrop-blur-md p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xl text-[11px] text-slate-700 dark:text-slate-300">
+            <div className="flex items-center justify-between mb-1.5 border-b border-slate-200 dark:border-slate-800 pb-1.5 gap-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                <ShieldAlert className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
                 <span>Situação das Chamadas</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowLegenda(false)}
-                className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition cursor-pointer"
+                className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition cursor-pointer"
                 title="Ocultar legenda"
               >
                 <ChevronDown className="w-3.5 h-3.5" />
@@ -524,72 +541,72 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
             <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10px]">
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-red-500" />
-                <span className="font-mono font-bold text-red-300">NL</span>
-                <span className="text-slate-400">no local</span>
+                <span className="font-mono font-bold text-red-700 dark:text-red-300">NL</span>
+                <span className="text-slate-600 dark:text-slate-400">no local</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span className="font-mono font-bold text-amber-300">ED</span>
-                <span className="text-slate-400">em direção</span>
+                <span className="font-mono font-bold text-amber-700 dark:text-amber-300">ED</span>
+                <span className="text-slate-600 dark:text-slate-400">em direção</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="font-mono font-bold text-blue-300">DP</span>
-                <span className="text-slate-400">despachada</span>
+                <span className="font-mono font-bold text-blue-700 dark:text-blue-300">DP</span>
+                <span className="text-slate-600 dark:text-slate-400">despachada</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="font-mono font-bold text-emerald-300">EC</span>
-                <span className="text-slate-400">em controle</span>
+                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">EC</span>
+                <span className="text-slate-600 dark:text-slate-400">em controle</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-purple-500" />
-                <span className="font-mono font-bold text-purple-300">CL</span>
-                <span className="text-slate-400">classificada</span>
+                <span className="font-mono font-bold text-purple-700 dark:text-purple-300">CL</span>
+                <span className="text-slate-600 dark:text-slate-400">classificada</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-cyan-500" />
-                <span className="font-mono font-bold text-cyan-300">AO</span>
-                <span className="text-slate-400">atribuída ao órgão</span>
+                <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300">AO</span>
+                <span className="text-slate-600 dark:text-slate-400">atribuída ao órgão</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-orange-500" />
-                <span className="font-mono font-bold text-orange-300">LI</span>
-                <span className="text-slate-400">local intermediário</span>
+                <span className="font-mono font-bold text-orange-700 dark:text-orange-300">LI</span>
+                <span className="text-slate-600 dark:text-slate-400">local intermediário</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-slate-500" />
-                <span className="font-mono font-bold text-slate-300">ER</span>
-                <span className="text-slate-400">em retorno</span>
+                <span className="font-mono font-bold text-slate-700 dark:text-slate-300">ER</span>
+                <span className="text-slate-600 dark:text-slate-400">em retorno</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                <span className="font-mono font-bold text-indigo-300">EN</span>
-                <span className="text-slate-400">encerrada</span>
+                <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300">EN</span>
+                <span className="text-slate-600 dark:text-slate-400">encerrada</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-zinc-600" />
-                <span className="font-mono font-bold text-zinc-300">TR</span>
-                <span className="text-slate-400">terminada</span>
+                <span className="font-mono font-bold text-zinc-700 dark:text-zinc-300">TR</span>
+                <span className="text-slate-600 dark:text-slate-400">terminada</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="font-mono font-bold text-blue-300">AC</span>
-                <span className="text-slate-400">a caminho</span>
+                <span className="font-mono font-bold text-blue-700 dark:text-blue-300">AC</span>
+                <span className="text-slate-600 dark:text-slate-400">a caminho</span>
               </div>
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-purple-500" />
-                <span className="font-mono font-bold text-purple-300">SU</span>
-                <span className="text-slate-400">suspenso</span>
+                <span className="font-mono font-bold text-purple-700 dark:text-purple-300">SU</span>
+                <span className="text-slate-600 dark:text-slate-400">suspenso</span>
               </div>
             </div>
 
-            <div className="mt-1.5 pt-1.5 border-t border-slate-800/80 text-[10px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span><strong className="text-slate-200 font-mono">Nº</strong> = recursos empenhados</span>
+            <div className="mt-1.5 pt-1.5 border-t border-slate-200 dark:border-slate-800/80 text-[10px] text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span><strong className="text-slate-900 dark:text-slate-200 font-mono">Nº</strong> = recursos empenhados</span>
               <span aria-hidden="true">·</span>
-              <span><strong className="text-red-400 font-mono">!</strong> = prioridade alta</span>
+              <span><strong className="text-red-600 dark:text-red-400 font-mono">!</strong> = prioridade alta</span>
               <span aria-hidden="true">·</span>
-              <span><strong className="text-slate-200">Pulso</strong> = aguardando</span>
+              <span><strong className="text-slate-900 dark:text-slate-200">Pulso</strong> = aguardando</span>
             </div>
           </div>
         )}

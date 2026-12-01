@@ -68,13 +68,13 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
         valor: kpis.incendiosQtd,
         pct: pct(kpis.incendiosQtd),
         subtitulo: isGrupoOAtivo ? 'Filtro ativo • Limpar' : 'Explosão e incêndio',
-        icon: <Flame className="w-4 h-4 text-orange-400" />,
+        icon: <Flame className="w-4 h-4 text-orange-500 dark:text-orange-400" />,
         borderClass: isGrupoOAtivo
-          ? 'border-orange-400/80 ring-1 ring-orange-500/40 bg-orange-950/25'
-          : 'border-slate-800 hover:border-slate-700 bg-slate-900/80',
-        titleColor: isGrupoOAtivo ? 'text-orange-300' : 'text-slate-400',
-        valueColor: 'text-orange-300',
-        pctColor: 'text-slate-400',
+          ? 'border-orange-400 ring-1 ring-orange-500/30 bg-orange-50 dark:border-orange-400/80 dark:ring-orange-500/40 dark:bg-orange-950/25'
+          : 'border-slate-200 hover:border-slate-300 bg-white dark:border-slate-800 dark:hover:border-slate-700 dark:bg-slate-900/80 shadow-xs dark:shadow-none',
+        titleColor: isGrupoOAtivo ? 'text-orange-700 dark:text-orange-300' : 'text-slate-500 dark:text-slate-400',
+        valueColor: 'text-orange-600 dark:text-orange-300',
+        pctColor: 'text-slate-500 dark:text-slate-400',
       };
     }
 
@@ -86,13 +86,13 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
         valor: kpis.salvamentosQtd,
         pct: pct(kpis.salvamentosQtd),
         subtitulo: isGrupoSAtivo ? 'Filtro ativo • Limpar' : 'Busca e salvamento',
-        icon: <LifeBuoy className="w-4 h-4 text-emerald-400" />,
+        icon: <LifeBuoy className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
         borderClass: isGrupoSAtivo
-          ? 'border-emerald-400/80 ring-1 ring-emerald-500/40 bg-emerald-950/25'
-          : 'border-slate-800 hover:border-slate-700 bg-slate-900/80',
-        titleColor: isGrupoSAtivo ? 'text-emerald-300' : 'text-slate-400',
-        valueColor: 'text-emerald-300',
-        pctColor: 'text-slate-400',
+          ? 'border-emerald-400 ring-1 ring-emerald-500/30 bg-emerald-50 dark:border-emerald-400/80 dark:ring-emerald-500/40 dark:bg-emerald-950/25'
+          : 'border-slate-200 hover:border-slate-300 bg-white dark:border-slate-800 dark:hover:border-slate-700 dark:bg-slate-900/80 shadow-xs dark:shadow-none',
+        titleColor: isGrupoSAtivo ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400',
+        valueColor: 'text-emerald-600 dark:text-emerald-300',
+        pctColor: 'text-slate-500 dark:text-slate-400',
       };
     }
 
@@ -104,13 +104,13 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
         valor: kpis.aphQtd,
         pct: pct(kpis.aphQtd),
         subtitulo: isGrupoVAtivo ? 'Filtro ativo • Limpar' : 'Pré-hospitalar',
-        icon: <HeartPulse className="w-4 h-4 text-rose-400" />,
+        icon: <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400" />,
         borderClass: isGrupoVAtivo
-          ? 'border-rose-400/80 ring-1 ring-rose-500/40 bg-rose-950/25'
-          : 'border-slate-800 hover:border-slate-700 bg-slate-900/80',
-        titleColor: isGrupoVAtivo ? 'text-rose-300' : 'text-slate-400',
-        valueColor: 'text-rose-300',
-        pctColor: 'text-slate-400',
+          ? 'border-rose-400 ring-1 ring-rose-500/30 bg-rose-50 dark:border-rose-400/80 dark:ring-rose-500/40 dark:bg-rose-950/25'
+          : 'border-slate-200 hover:border-slate-300 bg-white dark:border-slate-800 dark:hover:border-slate-700 dark:bg-slate-900/80 shadow-xs dark:shadow-none',
+        titleColor: isGrupoVAtivo ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400',
+        valueColor: 'text-rose-600 dark:text-rose-300',
+        pctColor: 'text-slate-500 dark:text-slate-400',
       };
     }
 
@@ -123,13 +123,13 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
       subtitulo: isChuvaAtivo
         ? 'Filtro ativo • Limpar'
         : `${kpis.chuvasDiretasQtd} diretas`,
-      icon: <CloudRain className="w-4 h-4 text-cyan-400" />,
+      icon: <CloudRain className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
       borderClass: isChuvaAtivo
-        ? 'border-cyan-400/80 ring-1 ring-cyan-500/40 bg-cyan-950/25'
-        : 'border-slate-800 hover:border-slate-700 bg-slate-900/80',
-      titleColor: isChuvaAtivo ? 'text-cyan-300' : 'text-slate-400',
-      valueColor: 'text-cyan-300',
-      pctColor: 'text-slate-400',
+        ? 'border-cyan-400 ring-1 ring-cyan-500/30 bg-cyan-50 dark:border-cyan-400/80 dark:ring-cyan-500/40 dark:bg-cyan-950/25'
+        : 'border-slate-200 hover:border-slate-300 bg-white dark:border-slate-800 dark:hover:border-slate-700 dark:bg-slate-900/80 shadow-xs dark:shadow-none',
+      titleColor: isChuvaAtivo ? 'text-cyan-700 dark:text-cyan-300' : 'text-slate-500 dark:text-slate-400',
+      valueColor: 'text-cyan-600 dark:text-cyan-300',
+      pctColor: 'text-slate-500 dark:text-slate-400',
     };
   })();
 
@@ -139,22 +139,22 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
       <button
         type="button"
         onClick={() => onFiltrarSituacao && onFiltrarSituacao('TODOS')}
-        className="text-left bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-xl p-3.5 transition cursor-pointer"
+        className="text-left bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-xs dark:shadow-none rounded-xl p-3.5 transition cursor-pointer"
         title="Exibir todas as chamadas ativas"
       >
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Chamadas Ativas
           </span>
-          <Radio className="w-4 h-4 text-red-400" />
+          <Radio className="w-4 h-4 text-red-600 dark:text-red-400" />
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-white tabular-nums tracking-tight">
+          <span className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums tracking-tight">
             {kpis.totalAtivas}
           </span>
           <span className="text-[11px] text-slate-500">ativas</span>
         </div>
-        <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
+        <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
           <span>Em operação</span>
         </div>
@@ -166,30 +166,30 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
         onClick={() => onFiltrarSituacao && onFiltrarSituacao('EM_ATENDIMENTO')}
         className={`text-left border rounded-xl p-3.5 transition cursor-pointer ${
           isEmAtendimentoAtivo
-            ? 'border-blue-400/80 ring-1 ring-blue-500/40 bg-blue-950/25'
-            : 'border-slate-800 hover:border-slate-700 bg-slate-900/80'
+            ? 'border-blue-400 ring-1 ring-blue-500/30 bg-blue-50 dark:border-blue-400/80 dark:ring-blue-500/40 dark:bg-blue-950/25'
+            : 'border-slate-200 hover:border-slate-300 bg-white dark:border-slate-800 dark:hover:border-slate-700 dark:bg-slate-900/80 shadow-xs dark:shadow-none'
         }`}
         title="Filtrar ocorrências em atendimento"
       >
         <div className="flex items-center justify-between mb-1.5">
           <span
             className={`text-[11px] font-semibold uppercase tracking-wider ${
-              isEmAtendimentoAtivo ? 'text-blue-300' : 'text-slate-400'
+              isEmAtendimentoAtivo ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             Em Atendimento
           </span>
-          <CheckCircle2 className="w-4 h-4 text-blue-400" />
+          <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-blue-300 tabular-nums tracking-tight">
+          <span className="text-2xl font-bold text-blue-600 dark:text-blue-300 tabular-nums tracking-tight">
             {kpis.emAndamento}
           </span>
-          <span className="text-[11px] text-slate-400 tabular-nums">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
             {kpis.taxaAtendimentoPct}%
           </span>
         </div>
-        <div className="mt-2 text-[11px] text-slate-400 truncate">
+        <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-400 truncate">
           {isEmAtendimentoAtivo ? 'Filtro ativo • Limpar' : 'Com recurso empenhado'}
         </div>
       </button>
@@ -200,38 +200,38 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
         onClick={() => onFiltrarSituacao && onFiltrarSituacao('AO')}
         className={`text-left border rounded-xl p-3.5 transition cursor-pointer ${
           isAguardandoAtivo
-            ? 'border-amber-400/80 ring-1 ring-amber-500/40 bg-amber-950/25'
+            ? 'border-amber-400 ring-1 ring-amber-500/30 bg-amber-50 dark:border-amber-400/80 dark:ring-amber-500/40 dark:bg-amber-950/25'
             : kpis.aguardando > 0
-            ? 'border-amber-700/40 hover:border-amber-600/60 bg-amber-950/15'
-            : 'border-slate-800 hover:border-slate-700 bg-slate-900/80'
+            ? 'border-amber-300 hover:border-amber-400 bg-amber-50/70 dark:border-amber-700/40 dark:hover:border-amber-600/60 dark:bg-amber-950/15'
+            : 'border-slate-200 hover:border-slate-300 bg-white dark:border-slate-800 dark:hover:border-slate-700 dark:bg-slate-900/80 shadow-xs dark:shadow-none'
         }`}
         title="Filtrar ocorrências aguardando despacho"
       >
         <div className="flex items-center justify-between mb-1.5">
           <span
             className={`text-[11px] font-semibold uppercase tracking-wider ${
-              kpis.aguardando > 0 || isAguardandoAtivo ? 'text-amber-400' : 'text-slate-400'
+              kpis.aguardando > 0 || isAguardandoAtivo ? 'text-amber-700 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             Aguardando
           </span>
           <Clock
-            className={`w-4 h-4 ${kpis.aguardando > 0 ? 'text-amber-400' : 'text-slate-500'}`}
+            className={`w-4 h-4 ${kpis.aguardando > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'}`}
           />
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-amber-300 tabular-nums tracking-tight">
+          <span className="text-2xl font-bold text-amber-600 dark:text-amber-300 tabular-nums tracking-tight">
             {kpis.aguardando}
           </span>
-          <span className="text-[11px] text-slate-400">em fila</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">em fila</span>
         </div>
-        <div className="mt-2 text-[11px] text-slate-400 truncate">
+        <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-400 truncate">
           {isAguardandoAtivo ? (
             'Filtro ativo • Limpar'
           ) : (
             <>
               Espera média:{' '}
-              <strong className="text-amber-300/90 tabular-nums">
+              <strong className="text-amber-700 dark:text-amber-300/90 tabular-nums">
                 {kpis.tempoMedioEsperaMin} min
               </strong>
             </>
@@ -242,46 +242,46 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
       {/* 4. Viaturas & Recursos da Base CAD */}
       {resumoRecursos && resumoRecursos.totalBase > 0 ? (
         <div
-          className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between"
+          className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none rounded-xl p-3.5 flex flex-col justify-between"
           title={`Soma exata da base CAD (${resumoRecursos.totalBase.toLocaleString('pt-BR')}): ${resumoRecursos.viaturasEmCampo} VTR em campo + ${resumoRecursos.viaturasDisponiveis} VTR disponíveis + ${resumoRecursos.viaturasIndisponiveis} VTR indisponíveis + ${resumoRecursos.bmTotal} recursos BM${resumoRecursos.brigadistasTotal > 0 ? ` + ${resumoRecursos.brigadistasTotal} brigadistas` : ''}`}
         >
           <div className="flex items-center justify-between mb-1.5 gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Viaturas
             </span>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-medium text-slate-400 tabular-nums">
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
                 Base {resumoRecursos.totalBase.toLocaleString('pt-BR')}
               </span>
-              <Truck className="w-4 h-4 text-slate-400 shrink-0" />
+              <Truck className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white tabular-nums tracking-tight">
+            <span className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums tracking-tight">
               {resumoRecursos.viaturasEmCampo}
             </span>
-            <span className="text-[11px] text-slate-400">em campo</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">em campo</span>
           </div>
-          <div className="mt-2 space-y-0.5 text-[11px] text-slate-400 tabular-nums">
+          <div className="mt-2 space-y-0.5 text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
             <div className="truncate">
-              <strong className="text-emerald-400 font-semibold">
+              <strong className="text-emerald-600 dark:text-emerald-400 font-semibold">
                 {resumoRecursos.viaturasDisponiveis.toLocaleString('pt-BR')}
               </strong>{' '}
               disp. ·{' '}
-              <strong className="text-rose-400 font-semibold">
+              <strong className="text-rose-600 dark:text-rose-400 font-semibold">
                 {resumoRecursos.viaturasIndisponiveis.toLocaleString('pt-BR')}
               </strong>{' '}
               indisp.
             </div>
             <div className="truncate text-slate-500">
-              <strong className="text-slate-200 font-semibold">
+              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                 {resumoRecursos.bmTotal.toLocaleString('pt-BR')}
               </strong>{' '}
               BM
               {resumoRecursos.brigadistasTotal > 0 && (
                 <>
                   {' '}·{' '}
-                  <strong className="text-slate-300 font-semibold">
+                  <strong className="text-slate-700 dark:text-slate-300 font-semibold">
                     {resumoRecursos.brigadistasTotal.toLocaleString('pt-BR')}
                   </strong>{' '}
                   brig.
@@ -291,27 +291,27 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
           </div>
         </div>
       ) : (
-        <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
+        <div className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none rounded-xl p-3.5">
           <div className="flex items-center justify-between mb-1.5">
             <span
-              className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
               title="Viaturas operacionais ativas em campo"
             >
               Viaturas
             </span>
-            <Truck className="w-4 h-4 text-slate-400" />
+            <Truck className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white tabular-nums tracking-tight">
+            <span className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums tracking-tight">
               {kpis.viaturasAtivas}
             </span>
-            <span className="text-[11px] text-slate-400">em campo</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">em campo</span>
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
             <div className="flex items-center gap-1 truncate" title="Total de recursos empenhados">
-              <Users className="w-3 h-3 text-slate-400 shrink-0" />
+              <Users className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
               <span className="tabular-nums">
-                <strong className="text-slate-300">{kpis.recursosEmpenhados}</strong> recursos
+                <strong className="text-slate-800 dark:text-slate-300">{kpis.recursosEmpenhados}</strong> recursos
               </span>
             </div>
             {kpis.bombeirosSemViatura > 0 && (
@@ -332,28 +332,28 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
         onClick={() => onFiltrarSituacao && onFiltrarSituacao('PRIORIDADE_ALTA')}
         className={`text-left border rounded-xl p-3.5 transition cursor-pointer ${
           isPrioridadeAltaAtivo
-            ? 'border-red-400/80 ring-1 ring-red-500/40 bg-red-950/25'
-            : 'border-slate-800 hover:border-slate-700 bg-slate-900/80'
+            ? 'border-red-400 ring-1 ring-red-500/30 bg-red-50 dark:border-red-400/80 dark:ring-red-500/40 dark:bg-red-950/25'
+            : 'border-slate-200 hover:border-slate-300 bg-white dark:border-slate-800 dark:hover:border-slate-700 dark:bg-slate-900/80 shadow-xs dark:shadow-none'
         }`}
         title="Filtrar chamadas de prioridade alta"
       >
         <div className="flex items-center justify-between mb-1.5">
           <span
             className={`text-[11px] font-semibold uppercase tracking-wider ${
-              isPrioridadeAltaAtivo ? 'text-red-300' : 'text-slate-400'
+              isPrioridadeAltaAtivo ? 'text-red-700 dark:text-red-300' : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             Prioridade Alta
           </span>
-          <AlertTriangle className="w-4 h-4 text-red-400" />
+          <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400" />
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-red-400 tabular-nums tracking-tight">
+          <span className="text-2xl font-bold text-red-600 dark:text-red-400 tabular-nums tracking-tight">
             {kpis.prioridadeAltaQtd}
           </span>
-          <span className="text-[11px] text-slate-400">emergência</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">emergência</span>
         </div>
-        <div className="mt-2 text-[11px] text-slate-400 truncate">
+        <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-400 truncate">
           {isPrioridadeAltaAtivo ? 'Filtro ativo • Limpar' : 'Risco à vida'}
         </div>
       </button>
@@ -379,7 +379,7 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
             {card6Config.pct}%
           </span>
         </div>
-        <div className="mt-2 text-[11px] text-slate-400 truncate">
+        <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-400 truncate">
           {card6Config.subtitulo}
         </div>
       </button>

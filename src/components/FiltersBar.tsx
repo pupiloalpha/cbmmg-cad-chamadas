@@ -117,7 +117,7 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
 
   return (
     <div className={`relative ${isOpen ? 'z-50' : 'z-10'}`} ref={containerRef}>
-      <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
+      <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
         {icon}
         {label}
       </label>
@@ -125,12 +125,12 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
       {/* Trigger Button */}
       <div
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full flex items-center justify-between gap-1.5 bg-slate-950/90 border rounded-lg px-2.5 py-2 text-xs text-left cursor-pointer transition select-none ${
+        className={`w-full flex items-center justify-between gap-1.5 bg-slate-50 dark:bg-slate-950/90 border rounded-lg px-2.5 py-2 text-xs text-left cursor-pointer transition select-none ${
           isOpen
             ? 'border-red-500/80 ring-1 ring-red-500/30'
             : selectedValues.length > 0
-            ? 'border-red-500/50 bg-red-950/20 text-red-200'
-            : 'border-slate-800 hover:border-slate-700 text-slate-200'
+            ? 'border-red-400 bg-red-50 text-red-900 dark:border-red-500/50 dark:bg-red-950/20 dark:text-red-200'
+            : 'border-slate-200 hover:border-slate-300 text-slate-800 dark:border-slate-800 dark:hover:border-slate-700 dark:text-slate-200'
         }`}
       >
         <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
@@ -142,12 +142,12 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
           <span className="truncate">{displayText}</span>
         </div>
 
-        <div className="flex items-center gap-1 flex-shrink-0 text-slate-400">
+        <div className="flex items-center gap-1 flex-shrink-0 text-slate-500 dark:text-slate-400">
           {selectedValues.length > 0 && (
             <button
               type="button"
               onClick={handleClear}
-              className="p-0.5 hover:text-white hover:bg-slate-800 rounded transition cursor-pointer"
+              className="p-0.5 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 rounded transition cursor-pointer"
               title="Limpar seleção"
             >
               <X className="w-3 h-3" />
@@ -155,7 +155,7 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
           )}
           <ChevronDown
             className={`w-3.5 h-3.5 transition-transform duration-200 ${
-              isOpen ? 'rotate-180 text-red-400' : ''
+              isOpen ? 'rotate-180 text-red-600 dark:text-red-400' : ''
             }`}
           />
         </div>
@@ -168,12 +168,12 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
             alignRight ? 'right-0 sm:right-0 sm:left-auto' : 'left-0'
           } top-full mt-1.5 ${
             widthClass || 'w-72 sm:w-80'
-          } max-w-[calc(100vw-2.5rem)] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-[150] overflow-hidden flex flex-col text-xs animate-in fade-in zoom-in-95 duration-100`}
+          } max-w-[calc(100vw-2.5rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-[150] overflow-hidden flex flex-col text-xs animate-in fade-in zoom-in-95 duration-100`}
         >
           {/* Header Controls */}
-          <div className="p-2.5 bg-slate-950/80 border-b border-slate-800 space-y-2">
+          <div className="p-2.5 bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-300">
+              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                 {label} ({options.length})
               </span>
               <div className="flex items-center gap-2 text-[10px]">
@@ -181,16 +181,16 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
                   type="button"
                   onClick={handleSelectAll}
                   className={`font-semibold hover:underline cursor-pointer ${
-                    isAllSelected ? 'text-red-400' : 'text-slate-400 hover:text-slate-200'
+                    isAllSelected ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Marcar Todos
                 </button>
-                <span className="text-slate-600">•</span>
+                <span className="text-slate-400 dark:text-slate-600">•</span>
                 <button
                   type="button"
                   onClick={() => onChange([])}
-                  className="text-slate-400 hover:text-slate-200 hover:underline cursor-pointer"
+                  className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:underline cursor-pointer"
                 >
                   Limpar
                 </button>
@@ -199,13 +199,13 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
 
             {options.length > 5 && (
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={`Filtrar ${label.toLowerCase()}...`}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-7 pr-2.5 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-red-500"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg pl-7 pr-2.5 py-1 text-[11px] text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-red-500"
                   autoFocus
                 />
               </div>
@@ -213,20 +213,20 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
           </div>
 
           {/* Options List */}
-          <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5 divide-y divide-slate-800/40">
+          <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5 divide-y divide-slate-100 dark:divide-slate-800/40">
             <div
               onClick={handleSelectAll}
               className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg cursor-pointer transition select-none ${
                 isAllSelected
-                  ? 'bg-red-950/40 text-red-300 font-medium'
-                  : 'hover:bg-slate-800/70 text-slate-300'
+                  ? 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300 font-medium'
+                  : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'
               }`}
             >
               <div
                 className={`w-4 h-4 rounded border flex items-center justify-center transition ${
                   isAllSelected
                     ? 'bg-red-600 border-red-600 text-white'
-                    : 'border-slate-600 bg-slate-950'
+                    : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950'
                 }`}
               >
                 {isAllSelected && <Check className="w-3 h-3 stroke-[3]" />}
@@ -247,15 +247,15 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
                     onClick={() => handleToggle(opt.value)}
                     className={`flex items-start gap-2.5 px-2.5 py-1.5 rounded-lg cursor-pointer transition select-none ${
                       checked
-                        ? 'bg-red-950/30 text-white font-medium'
-                        : 'hover:bg-slate-800/70 text-slate-300'
+                        ? 'bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-white font-medium'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div
                       className={`w-4 h-4 rounded border mt-0.5 flex-shrink-0 flex items-center justify-center transition ${
                         checked
                           ? 'bg-red-600 border-red-600 text-white'
-                          : 'border-slate-600 bg-slate-950 hover:border-slate-500'
+                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 hover:border-slate-400 dark:hover:border-slate-500'
                       }`}
                     >
                       {checked && <Check className="w-3 h-3 stroke-[3]" />}
@@ -263,7 +263,7 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
                     <div className="flex-1 min-w-0">
                       <div className="text-xs truncate">{opt.label}</div>
                       {opt.subLabel && (
-                        <div className="text-[10px] text-slate-400 truncate">
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                           {opt.subLabel}
                         </div>
                       )}
@@ -274,7 +274,7 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
             )}
           </div>
 
-          <div className="p-2 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
+          <div className="p-2 bg-slate-50 dark:bg-slate-950/90 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
             <span>
               {selectedValues.length === 0
                 ? 'Todos incluídos'
@@ -283,7 +283,7 @@ const MultiSelectCheckboxDropdown: React.FC<MultiSelectCheckboxDropdownProps> = 
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded font-medium transition cursor-pointer"
+              className="px-2 py-0.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded font-medium transition cursor-pointer"
             >
               Fechar
             </button>
@@ -591,7 +591,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
     filtroChuvaAtivo;
 
   return (
-    <div className="relative z-30 bg-slate-900/90 border border-slate-800/80 rounded-xl p-3.5 sm:p-4 space-y-3">
+    <div className="relative z-30 bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 shadow-xs dark:shadow-none rounded-xl p-3.5 sm:p-4 space-y-3 transition-colors">
       {/* Nível 1: Busca + Janela de Tempo (Todas, 2h, 8h, 24h) + Ações */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
         {/* Search Input */}
@@ -602,13 +602,13 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
             value={filtros.termoBusca}
             onChange={(e) => onChangeFiltros({ ...filtros, termoBusca: e.target.value })}
             placeholder="Buscar ocorrência, natureza, relato, município, bairro ou viatura..."
-            className="w-full bg-slate-950/90 border border-slate-800 focus:border-red-500/80 rounded-lg pl-9 pr-8 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none transition"
+            className="w-full bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 focus:border-red-500/80 rounded-lg pl-9 pr-8 py-2 text-xs text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition"
           />
           {filtros.termoBusca && (
             <button
               type="button"
               onClick={() => onChangeFiltros({ ...filtros, termoBusca: '' })}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5 rounded hover:bg-slate-800 transition cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-900 dark:hover:text-white p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer"
               title="Limpar busca"
             >
               <X className="w-3.5 h-3.5" />
@@ -617,9 +617,9 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
         </div>
 
         {/* Temporal Filters: Todas, 2h, 8h, 24h */}
-        <div className="flex items-center justify-between sm:justify-start gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 text-xs overflow-x-auto">
+        <div className="flex items-center justify-between sm:justify-start gap-1 bg-slate-100 dark:bg-slate-950/90 p-1 rounded-lg border border-slate-200 dark:border-slate-800 text-xs overflow-x-auto">
           <span className="text-[10px] font-semibold uppercase text-slate-500 px-1.5 hidden sm:flex items-center gap-1 shrink-0">
-            <Clock className="w-3 h-3 text-slate-400" />
+            <Clock className="w-3 h-3 text-slate-500 dark:text-slate-400" />
             Tempo:
           </span>
           {(
@@ -637,7 +637,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
               className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer whitespace-nowrap tabular-nums ${
                 filtros.periodoTempo === item.id
                   ? 'bg-red-600 text-white font-semibold'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/70 dark:hover:bg-slate-800/70'
               }`}
               title={
                 item.id === 'todas'
@@ -655,7 +655,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
           <button
             type="button"
             onClick={onResetFiltros}
-            className="hidden lg:flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-medium transition border border-slate-700/80 cursor-pointer shrink-0"
+            className="hidden lg:flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg text-xs font-medium transition border border-slate-300 dark:border-slate-700/80 cursor-pointer shrink-0"
             title="Limpar todos os filtros"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -668,7 +668,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end text-xs">
         <MultiSelectCheckboxDropdown
           label="COB / Comando"
-          icon={<Shield className="w-3 h-3 text-red-400" />}
+          icon={<Shield className="w-3 h-3 text-red-600 dark:text-red-400" />}
           options={listaCobs}
           selectedValues={filtros.cobs || []}
           onChange={handleCobsChange}
@@ -677,7 +677,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
 
         <MultiSelectCheckboxDropdown
           label="Natureza"
-          icon={<Flame className="w-3 h-3 text-amber-400" />}
+          icon={<Flame className="w-3 h-3 text-amber-600 dark:text-amber-400" />}
           options={listaNaturezas}
           selectedValues={filtros.naturezas || []}
           onChange={handleNaturezasChange}
@@ -691,12 +691,12 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
             onClick={() => setMostrarAvancados((prev) => !prev)}
             className={`flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition cursor-pointer ${
               mostrarAvancados || qtdAvancadosAtivos > 0
-                ? 'bg-slate-800/90 border-slate-700 text-white'
-                : 'bg-slate-950/90 border-slate-800 hover:border-slate-700 text-slate-300'
+                ? 'bg-slate-100 border-slate-300 text-slate-900 dark:bg-slate-800/90 dark:border-slate-700 dark:text-white'
+                : 'bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-700 dark:bg-slate-950/90 dark:border-slate-800 dark:hover:border-slate-700 dark:text-slate-300'
             }`}
           >
             <span className="flex items-center gap-1.5">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>Mais filtros</span>
               {qtdAvancadosAtivos > 0 && (
                 <span className="bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full tabular-nums">
@@ -705,7 +705,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
               )}
             </span>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+              className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 transition-transform duration-200 ${
                 mostrarAvancados ? 'rotate-180' : ''
               }`}
             />
@@ -715,7 +715,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
             <button
               type="button"
               onClick={onResetFiltros}
-              className="lg:hidden flex items-center justify-center gap-1 px-3 py-2 bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-medium transition border border-slate-700/80 cursor-pointer shrink-0"
+              className="lg:hidden flex items-center justify-center gap-1 px-3 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg text-xs font-medium transition border border-slate-300 dark:border-slate-700/80 cursor-pointer shrink-0"
               title="Limpar todos os filtros"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -727,10 +727,10 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
 
       {/* Nível 2 (Expansível): Unidades específicas, Status, Prioridade, GPS */}
       {mostrarAvancados && (
-        <div className="pt-3 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs animate-in fade-in duration-150">
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs animate-in fade-in duration-150">
           <MultiSelectCheckboxDropdown
             label="BBM / Unidade"
-            icon={<Building className="w-3 h-3 text-blue-400" />}
+            icon={<Building className="w-3 h-3 text-blue-600 dark:text-blue-400" />}
             options={listaBbms}
             selectedValues={filtros.bbms || []}
             onChange={handleBbmsChange}
@@ -739,7 +739,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
 
           <MultiSelectCheckboxDropdown
             label="CIA IND / CEOA"
-            icon={<Flag className="w-3 h-3 text-amber-400" />}
+            icon={<Flag className="w-3 h-3 text-amber-600 dark:text-amber-400" />}
             options={listaCiasInd}
             selectedValues={filtros.ciasInd || []}
             onChange={handleCiasIndChange}
@@ -748,13 +748,13 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
           />
 
           <div>
-            <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
               Status do Atendimento
             </label>
             <select
               value={filtros.situacaoAtendimento}
               onChange={(e) => onChangeFiltros({ ...filtros, situacaoAtendimento: e.target.value })}
-              className="w-full bg-slate-950/90 border border-slate-800 focus:border-red-500/80 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none"
+              className="w-full bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 focus:border-red-500/80 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-200 focus:outline-none"
             >
               <option value="TODOS">Todos os Status</option>
               {Object.entries(DICIONARIO_SIGLAS.chamada_atendimento_situacao).map(([sigla, desc]) => (
@@ -766,13 +766,13 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
           </div>
 
           <div>
-            <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1">
               Prioridade
             </label>
             <select
               value={filtros.prioridade}
               onChange={(e) => onChangeFiltros({ ...filtros, prioridade: e.target.value })}
-              className="w-full bg-slate-950/90 border border-slate-800 focus:border-red-500/80 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none"
+              className="w-full bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 focus:border-red-500/80 rounded-lg px-2.5 py-2 text-xs text-slate-800 dark:text-slate-200 focus:outline-none"
             >
               <option value="TODOS">Todas Prioridades</option>
               <option value="Alta">Alta (Emergência)</option>
@@ -782,14 +782,14 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
           </div>
 
           <div className="sm:col-span-2 lg:col-span-4 pt-1 flex items-center justify-between">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white select-none">
+            <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white select-none">
               <input
                 type="checkbox"
                 checked={filtros.apenasComGeolocalizacao}
                 onChange={(e) =>
                   onChangeFiltros({ ...filtros, apenasComGeolocalizacao: e.target.checked })
                 }
-                className="rounded bg-slate-950 border-slate-700 text-red-600 focus:ring-0 focus:ring-offset-0"
+                className="rounded bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-red-600 focus:ring-0 focus:ring-offset-0"
               />
               <span>Apenas ocorrências com coordenadas no mapa (GPS)</span>
             </label>
@@ -798,23 +798,23 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
       )}
 
       {/* Barra Resumo de Resultados & Chips Ativos */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/70 text-[11px] text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/70 text-[11px] text-slate-600 dark:text-slate-400">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-nums">
-            Exibindo <strong className="text-slate-200">{totalFiltrado}</strong> de{' '}
-            <strong className="text-slate-200">{totalGeral}</strong> chamadas ativas
+            Exibindo <strong className="text-slate-900 dark:text-slate-200">{totalFiltrado}</strong> de{' '}
+            <strong className="text-slate-900 dark:text-slate-200">{totalGeral}</strong> chamadas ativas
           </span>
 
           {filtros.periodoTempo !== 'todas' && (
             <button
               type="button"
               onClick={() => onChangeFiltros({ ...filtros, periodoTempo: 'todas' })}
-              className="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-0.5 rounded-md transition cursor-pointer"
+              className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-2 py-0.5 rounded-md border border-slate-200 dark:border-transparent transition cursor-pointer"
               title="Remover filtro de tempo"
             >
-              <Clock className="w-3 h-3 text-slate-400" />
+              <Clock className="w-3 h-3 text-slate-500 dark:text-slate-400" />
               <span>{`Últimas ${filtros.periodoTempo}`}</span>
-              <X className="w-3 h-3 text-slate-400" />
+              <X className="w-3 h-3 text-slate-500 dark:text-slate-400" />
             </button>
           )}
 
@@ -822,7 +822,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
             <button
               type="button"
               onClick={() => onChangeFiltros({ ...filtros, filtroChuva: 'TODOS' })}
-              className="inline-flex items-center gap-1 bg-cyan-950/70 hover:bg-cyan-900/70 text-cyan-300 border border-cyan-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
+              className="inline-flex items-center gap-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-300 dark:bg-cyan-950/70 dark:hover:bg-cyan-900/70 dark:text-cyan-300 dark:border-cyan-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
               title="Remover filtro de ocorrências relacionadas com chuva"
             >
               <CloudRain className="w-3 h-3" />
@@ -835,7 +835,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
             <button
               type="button"
               onClick={() => onChangeFiltros({ ...filtros, prioridade: 'TODOS' })}
-              className="inline-flex items-center gap-1 bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
+              className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-300 dark:bg-red-950/60 dark:hover:bg-red-900/60 dark:text-red-300 dark:border-red-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
               title="Remover filtro de prioridade"
             >
               <span>Prioridade: {filtros.prioridade}</span>
@@ -847,7 +847,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
             <button
               type="button"
               onClick={() => onChangeFiltros({ ...filtros, situacaoAtendimento: 'TODOS' })}
-              className="inline-flex items-center gap-1 bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
+              className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 dark:text-amber-300 dark:border-amber-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
               title="Remover filtro de status"
             >
               <span>Status: {filtros.situacaoAtendimento}</span>
@@ -859,7 +859,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
             <button
               type="button"
               onClick={() => onChangeFiltros({ ...filtros, situacaoChamada: 'TODOS' })}
-              className="inline-flex items-center gap-1 bg-blue-950/60 hover:bg-blue-900/60 text-blue-300 border border-blue-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
+              className="inline-flex items-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-300 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 dark:text-blue-300 dark:border-blue-800/60 px-2 py-0.5 rounded-md transition cursor-pointer"
               title="Remover filtro de atendimento"
             >
               <span>{filtros.situacaoChamada === 'E' ? 'Em Atendimento' : 'Aguardando'}</span>
@@ -872,7 +872,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
           <button
             type="button"
             onClick={() => onChangeFiltros({ ...filtros, apenasComGeolocalizacao: false })}
-            className="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-0.5 rounded-md transition cursor-pointer"
+            className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md border border-slate-200 dark:border-transparent transition cursor-pointer"
           >
             <span>Apenas com GPS</span>
             <X className="w-3 h-3" />

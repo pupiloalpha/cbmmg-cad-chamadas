@@ -1,9 +1,14 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* Leaflet Customizations for CBMMG Tactical Theme */
+/* Leaflet Customizations for CBMMG Theme */
 .leaflet-container {
-  background-color: #020617 !important;
+  background-color: #f1f5f9;
   font-family: inherit;
+}
+
+.dark .leaflet-container {
+  background-color: #020617;
 }
 
 .cbmmg-popup .leaflet-popup-content-wrapper {

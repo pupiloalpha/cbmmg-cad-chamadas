@@ -367,38 +367,40 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* 1. Evolução Temporal das Aberturas por Hora */}
-      <div className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 border-b border-slate-800/70 pb-2.5">
+      <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 shadow-xs dark:shadow-none rounded-xl p-4 flex flex-col justify-between overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 border-b border-slate-200 dark:border-slate-800/70 pb-2.5">
           <div className="flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-red-400 shrink-0" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+            <TrendingUp className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
               Ocorrências por Hora
             </h3>
           </div>
           <div className="flex items-center gap-2 self-end sm:self-auto">
             {horaPico.total > 0 && (
-              <span className="text-[11px] text-amber-300/90 hidden md:inline tabular-nums">
+              <span className="text-[11px] text-amber-700 dark:text-amber-300/90 hidden md:inline tabular-nums">
                 Pico: <strong>{horaPico.hora}</strong> ({horaPico.total})
               </span>
             )}
-            <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800 text-[11px]">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-[11px]">
               <button
+                type="button"
                 onClick={() => setModoHoras('24h')}
                 className={`px-2 py-0.5 rounded font-medium transition cursor-pointer ${
                   modoHoras === '24h'
-                    ? 'bg-slate-800 text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
                 title="Visualizar distribuição nas 24 horas do dia (00h às 23h)"
               >
                 24h
               </button>
               <button
+                type="button"
                 onClick={() => setModoHoras('12h')}
                 className={`px-2 py-0.5 rounded font-medium transition cursor-pointer ${
                   modoHoras === '12h'
-                    ? 'bg-slate-800 text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
                 title="Visualizar apenas as últimas 12 horas"
               >
@@ -409,7 +411,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
         </div>
 
         {/* Scrollable Bar Timeline Chart */}
-        <div className="w-full overflow-x-auto overflow-y-hidden pb-2 pt-5 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-slate-950">
+        <div className="w-full overflow-x-auto overflow-y-hidden pb-2 pt-5 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700 scrollbar-track-slate-100 dark:scrollbar-track-slate-950">
           <div className="min-w-[560px] h-36 flex items-end gap-1.5 px-1">
             {evolucaoHoras.map((item, idx) => {
               const pct = item.total > 0 ? Math.round((item.total / maxHora) * 100) : 0;
@@ -425,8 +427,8 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                       <span
                         className={`absolute -top-5 text-[9px] font-mono font-bold transition px-1 rounded tabular-nums ${
                           isPico
-                            ? 'text-amber-300 bg-amber-950/70 border border-amber-800/60'
-                            : 'text-slate-300 opacity-0 group-hover:opacity-100 bg-slate-950'
+                            ? 'text-amber-800 bg-amber-100 border border-amber-300 dark:text-amber-300 dark:bg-amber-950/70 dark:border-amber-800/60'
+                            : 'text-slate-700 bg-slate-100 dark:text-slate-300 dark:bg-slate-950 opacity-0 group-hover:opacity-100'
                         }`}
                       >
                         {item.total}
@@ -436,20 +438,20 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                       style={{ height: item.total > 0 ? `${Math.max(pct, 8)}%` : '3px' }}
                       className={`w-full rounded-t transition-all duration-300 ${
                         isPico
-                          ? 'bg-amber-400'
+                          ? 'bg-amber-500 dark:bg-amber-400'
                           : item.total > 0
-                          ? 'bg-red-500/80 group-hover:bg-red-400'
-                          : 'bg-slate-800/60'
+                          ? 'bg-red-500/85 group-hover:bg-red-500 dark:bg-red-500/80 dark:group-hover:bg-red-400'
+                          : 'bg-slate-200 dark:bg-slate-800/60'
                       }`}
                     />
                   </div>
                   <span
                     className={`text-[9px] font-mono transition whitespace-nowrap ${
                       isPico
-                        ? 'text-amber-400 font-bold'
+                        ? 'text-amber-700 dark:text-amber-400 font-bold'
                         : item.total > 0
-                        ? 'text-slate-300 group-hover:text-white'
-                        : 'text-slate-500'
+                        ? 'text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white'
+                        : 'text-slate-400 dark:text-slate-500'
                     }`}
                   >
                     {item.hora}
@@ -460,22 +462,22 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-slate-800/60 flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-2">
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-800/60 flex flex-wrap items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 gap-2">
           <span>
-            Pico: <strong className="text-amber-300 tabular-nums">{horaPico.hora}</strong> ({horaPico.total} chamadas)
+            Pico: <strong className="text-amber-700 dark:text-amber-300 tabular-nums">{horaPico.hora}</strong> ({horaPico.total} chamadas)
           </span>
-          <span className="text-slate-300 tabular-nums">
+          <span className="text-slate-700 dark:text-slate-300 tabular-nums">
             Total: <strong>{chamadas.length}</strong>
           </span>
         </div>
       </div>
 
       {/* 2. Ocorrências por Natureza de Atendimento */}
-      <div className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
-        <div className="flex items-center justify-between mb-3 border-b border-slate-800/70 pb-2.5 gap-2">
+      <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 shadow-xs dark:shadow-none rounded-xl p-4 flex flex-col justify-between">
+        <div className="flex items-center justify-between mb-3 border-b border-slate-200 dark:border-slate-800/70 pb-2.5 gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <BarChart3 className="w-4 h-4 text-amber-400 shrink-0" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 truncate">
+            <BarChart3 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 truncate">
               Naturezas Mais Frequentes
             </h3>
           </div>
@@ -483,22 +485,23 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-[11px] text-slate-500 hidden sm:inline">Top 7</span>
             <button
+              type="button"
               onClick={handleCopiarWhatsApp}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer shadow-sm active:scale-95 ${
                 copiadoWhatsApp
-                  ? 'bg-emerald-900/90 text-emerald-200 border-emerald-500 ring-1 ring-emerald-500/40'
-                  : 'bg-emerald-950/70 hover:bg-emerald-900/90 text-emerald-400 border-emerald-700/60'
+                  ? 'bg-emerald-100 text-emerald-900 border-emerald-500 ring-1 ring-emerald-500/30 dark:bg-emerald-900/90 dark:text-emerald-200 dark:ring-emerald-500/40'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/90 dark:text-emerald-400 dark:border-emerald-700/60'
               }`}
               title="Copiar texto formatado deste card para envio no WhatsApp"
             >
               {copiadoWhatsApp ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                   <span className="text-[11px] font-bold">Copiado p/ WhatsApp!</span>
                 </>
               ) : (
                 <>
-                  <Send className="w-3.5 h-3.5 text-emerald-400" />
+                  <Send className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span className="text-[11px]">Enviar WhatsApp</span>
                 </>
               )}
@@ -508,16 +511,16 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
 
         {/* Feedback com confirmação e atalho direto para o WhatsApp */}
         {copiadoWhatsApp && (
-          <div className="mb-2 bg-emerald-950/60 border border-emerald-800/80 text-emerald-200 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between animate-in fade-in">
+          <div className="mb-2 bg-emerald-50 border border-emerald-300 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-800/80 dark:text-emerald-200 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between animate-in fade-in">
             <span className="flex items-center gap-1.5 truncate">
-              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
               <span>Texto copiado com formatação! Cole no WhatsApp (Ctrl+V).</span>
             </span>
             <a
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(gerarTextoWhatsApp())}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-emerald-300 hover:text-white underline font-semibold flex items-center gap-1 ml-2 shrink-0"
+              className="text-emerald-800 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-white underline font-semibold flex items-center gap-1 ml-2 shrink-0"
               title="Abrir no aplicativo ou web do WhatsApp"
             >
               <span>Abrir WhatsApp</span>
@@ -538,18 +541,18 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
               return (
                 <div key={idx} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-300 truncate max-w-[280px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate max-w-[280px]">
                       {item.nome}
                     </span>
-                    <span className="font-mono font-bold text-slate-200 ml-2">
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-200 ml-2">
                       {item.total}{' '}
                       <span className="text-[10px] text-slate-500 font-normal">({pct}%)</span>
                     </span>
                   </div>
-                  <div className="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
+                  <div className="w-full bg-slate-100 dark:bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-200 dark:border-slate-800">
                     <div
                       style={{ width: `${barWidth}%` }}
-                      className="bg-gradient-to-r from-amber-600 to-red-500 h-full rounded-full transition-all duration-500"
+                      className="bg-gradient-to-r from-amber-500 to-red-500 dark:from-amber-600 dark:to-red-500 h-full rounded-full transition-all duration-500"
                     />
                   </div>
                 </div>
@@ -558,25 +561,25 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
           )}
         </div>
 
-        <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-800/60 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
           <span>Principal ocorrência</span>
-          <span className="text-amber-300/90 font-medium truncate max-w-[240px] tabular-nums">
+          <span className="text-amber-700 dark:text-amber-300/90 font-medium truncate max-w-[240px] tabular-nums">
             {distribuicaoNatureza[0]?.nome || 'Sem dados'} ({distribuicaoNatureza[0]?.total || 0})
           </span>
         </div>
       </div>
 
       {/* 3. Situação do Atendimento + Origem & Prioridade (Card Combinado) */}
-      <div className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+      <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 shadow-xs dark:shadow-none rounded-xl p-4 flex flex-col justify-between">
         <div>
-          <div className="flex items-center justify-between gap-2 mb-3 border-b border-slate-800/70 pb-2.5">
+          <div className="flex items-center justify-between gap-2 mb-3 border-b border-slate-200 dark:border-slate-800/70 pb-2.5">
             <div className="flex items-center gap-2">
-              <PieChart className="w-4 h-4 text-blue-400 shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+              <PieChart className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Situação do Atendimento
               </h3>
             </div>
-            <span className="text-[11px] text-slate-400 tabular-nums">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               {chamadas.length} {chamadas.length === 1 ? 'chamada' : 'chamadas'}
             </span>
           </div>
@@ -591,7 +594,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 const pct = Math.round((item.total / totalChamadas) * 100);
                 const siglaUpper = item.sigla?.toUpperCase();
                 const cor = CORES_SITUACAO_ATENDIMENTO[siglaUpper as any] || {
-                  bg: 'bg-slate-800 text-slate-300',
+                  bg: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300',
                 };
                 const desc =
                   DICIONARIO_SIGLAS.chamada_atendimento_situacao[siglaUpper as any] || item.situacao;
@@ -599,20 +602,20 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 return (
                   <div
                     key={idx}
-                    className="bg-slate-950/50 border border-slate-800/70 rounded-lg p-2.5 flex flex-col justify-between hover:border-slate-700 transition"
+                    className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800/70 rounded-lg p-2.5 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition"
                   >
                     <div className="flex items-center gap-1.5 mb-1">
                       <span
-                        className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded border border-current/20 ${cor.bg}`}
+                        className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded border ${cor.bg}`}
                       >
                         {siglaUpper}
                       </span>
-                      <span className="text-[11px] text-slate-300 font-medium truncate capitalize">
+                      <span className="text-[11px] text-slate-700 dark:text-slate-300 font-medium truncate capitalize">
                         {desc}
                       </span>
                     </div>
                     <div className="flex items-baseline justify-between mt-1 tabular-nums">
-                      <span className="text-lg font-bold text-slate-200">{item.total}</span>
+                      <span className="text-lg font-bold text-slate-900 dark:text-slate-200">{item.total}</span>
                       <span className="text-[11px] text-slate-500">{pct}%</span>
                     </div>
                   </div>
@@ -622,43 +625,43 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
           )}
 
           {/* Origem do Acionamento & Nível de Prioridade */}
-          <div className="mt-4 pt-3.5 border-t border-slate-800/70 space-y-2.5">
+          <div className="mt-4 pt-3.5 border-t border-slate-200 dark:border-slate-800/70 space-y-2.5">
             <div className="flex items-center gap-2">
-              <PhoneCall className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+              <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                 Origem & Prioridade
               </h4>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Origem */}
-              <div className="space-y-2 bg-slate-950/50 p-3 rounded-lg border border-slate-800/70">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              <div className="space-y-2 bg-slate-50 dark:bg-slate-950/50 p-3 rounded-lg border border-slate-200 dark:border-slate-800/70">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                   Canal de Entrada
                 </div>
                 {distribuicaoOrigem.map((item, idx) => (
                   <div key={idx} className="flex items-center justify-between text-xs">
-                    <span className="text-slate-300 truncate">{item.origem}</span>
-                    <span className="font-bold text-emerald-400 tabular-nums">{item.total}</span>
+                    <span className="text-slate-700 dark:text-slate-300 truncate">{item.origem}</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{item.total}</span>
                   </div>
                 ))}
               </div>
 
               {/* Prioridade */}
-              <div className="space-y-2 bg-slate-950/50 p-3 rounded-lg border border-slate-800/70">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              <div className="space-y-2 bg-slate-50 dark:bg-slate-950/50 p-3 rounded-lg border border-slate-200 dark:border-slate-800/70">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                   Prioridade
                 </div>
                 {distribuicaoPrioridade.map((item, idx) => {
                   const cor =
                     item.prioridade === 'Alta'
-                      ? 'text-red-400'
+                      ? 'text-red-600 dark:text-red-400'
                       : item.prioridade === 'Média'
-                      ? 'text-amber-400'
-                      : 'text-blue-400';
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-blue-600 dark:text-blue-400';
                   return (
                     <div key={idx} className="flex items-center justify-between text-xs">
-                      <span className="text-slate-300">{item.prioridade}</span>
+                      <span className="text-slate-700 dark:text-slate-300">{item.prioridade}</span>
                       <span className={`font-bold tabular-nums ${cor}`}>{item.total}</span>
                     </div>
                   );
@@ -668,21 +671,21 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-slate-800/60 mt-3 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-800/60 mt-3 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
           <span>Chamadas analisadas</span>
-          <span className="text-slate-300 tabular-nums">
+          <span className="text-slate-800 dark:text-slate-300 tabular-nums">
             Total: <strong>{chamadas.length}</strong>
           </span>
         </div>
       </div>
 
       {/* 4. Situação dos Recursos (Card Dedicado) */}
-      <div className="bg-slate-900/90 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+      <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 shadow-xs dark:shadow-none rounded-xl p-4 flex flex-col justify-between">
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-slate-800/70 pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-slate-200 dark:border-slate-800/70 pb-2.5">
             <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-amber-400 shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+              <Truck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Situação dos Recursos
               </h3>
             </div>
@@ -693,19 +696,19 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 onClick={handleCopiarWhatsAppViaturas}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer shadow-sm active:scale-95 ${
                   copiadoWhatsAppVtr
-                    ? 'bg-emerald-900/90 text-emerald-200 border-emerald-500 ring-1 ring-emerald-500/40'
-                    : 'bg-emerald-950/70 hover:bg-emerald-900/90 text-emerald-400 border-emerald-700/60'
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-500 ring-1 ring-emerald-500/30 dark:bg-emerald-900/90 dark:text-emerald-200 dark:ring-emerald-500/40'
+                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/90 dark:text-emerald-400 dark:border-emerald-700/60'
                 }`}
                 title="Copiar quantitativo de viaturas por BBM ou CIA IND BM para envio no WhatsApp"
               >
                 {copiadoWhatsAppVtr ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-300" />
+                    <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                     <span className="text-[11px] font-bold">Copiado p/ WhatsApp!</span>
                   </>
                 ) : (
                   <>
-                    <Send className="w-3.5 h-3.5 text-emerald-400" />
+                    <Send className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     <span className="text-[11px]">Enviar WhatsApp</span>
                   </>
                 )}
@@ -715,9 +718,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
 
           {/* Feedback com confirmação e atalho direto para o WhatsApp (Viaturas) */}
           {copiadoWhatsAppVtr && (
-            <div className="mb-2 bg-emerald-950/60 border border-emerald-800/80 text-emerald-200 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between animate-in fade-in">
+            <div className="mb-2 bg-emerald-50 border border-emerald-300 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-800/80 dark:text-emerald-200 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between animate-in fade-in">
               <span className="flex items-center gap-1.5 truncate">
-                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>Relatório de viaturas copiado! Cole no WhatsApp (Ctrl+V).</span>
               </span>
               <a
@@ -726,7 +729,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-emerald-300 hover:text-white underline font-semibold flex items-center gap-1 ml-2 shrink-0"
+                className="text-emerald-800 hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-white underline font-semibold flex items-center gap-1 ml-2 shrink-0"
                 title="Abrir no aplicativo ou web do WhatsApp"
               >
                 <span>Abrir WhatsApp</span>
@@ -747,8 +750,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                       total: resumoRecursos.disponiveisTotal,
                       vtr: resumoRecursos.viaturasDisponiveis,
                       efetivo: resumoRecursos.efetivoDisponivel,
-                      badgeClass: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300',
-                      valorClass: 'text-emerald-300',
+                      badgeClass:
+                        'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-300',
+                      valorClass: 'text-emerald-600 dark:text-emerald-300',
                       extra:
                         resumoRecursos.disponiveisComRestricao > 0
                           ? `${resumoRecursos.disponiveisComRestricao} c/ restrição`
@@ -760,8 +764,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                       total: resumoRecursos.empenhadosTotal,
                       vtr: resumoRecursos.viaturasEmCampo,
                       efetivo: resumoRecursos.efetivoEmCampo,
-                      badgeClass: 'bg-amber-500/15 border-amber-500/35 text-amber-300',
-                      valorClass: 'text-amber-300',
+                      badgeClass:
+                        'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-500/15 dark:border-amber-500/35 dark:text-amber-300',
+                      valorClass: 'text-amber-600 dark:text-amber-300',
                       extra:
                         resumoRecursos.empenhadosComRestricao > 0
                           ? `${resumoRecursos.empenhadosComRestricao} c/ restrição`
@@ -773,8 +778,9 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                       total: resumoRecursos.indisponiveisTotal,
                       vtr: resumoRecursos.viaturasIndisponiveis,
                       efetivo: resumoRecursos.efetivoIndisponivel,
-                      badgeClass: 'bg-rose-500/15 border-rose-500/35 text-rose-300',
-                      valorClass: 'text-rose-300',
+                      badgeClass:
+                        'bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-500/15 dark:border-rose-500/35 dark:text-rose-300',
+                      valorClass: 'text-rose-600 dark:text-rose-300',
                       extra:
                         resumoRecursos.indisponiveisComRestricao > 0
                           ? `${resumoRecursos.indisponiveisComRestricao} c/ restrição`
@@ -785,7 +791,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                     return (
                       <div
                         key={item.sigla}
-                        className="bg-slate-950/50 border border-slate-800/70 rounded-lg p-2.5 flex flex-col justify-between"
+                        className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800/70 rounded-lg p-2.5 flex flex-col justify-between"
                       >
                         <div className="flex items-center justify-between gap-1.5 mb-1">
                           <div className="flex items-center gap-1.5 min-w-0">
@@ -794,7 +800,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                             >
                               {item.sigla}
                             </span>
-                            <span className="text-[11px] text-slate-300 font-medium truncate">
+                            <span className="text-[11px] text-slate-700 dark:text-slate-300 font-medium truncate">
                               {item.titulo}
                             </span>
                           </div>
@@ -806,7 +812,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                           <span className={`text-lg font-bold ${item.valorClass}`}>
                             {item.total.toLocaleString('pt-BR')}
                           </span>
-                          <span className="text-[10px] text-slate-400 truncate">
+                          <span className="text-[10px] text-slate-600 dark:text-slate-400 truncate">
                             {item.vtr} VTR · {item.efetivo} efet.
                           </span>
                         </div>
@@ -844,21 +850,21 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                     : resumoRecursos.efetivoComExpiracao;
 
                   return (
-                    <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2.5 space-y-2">
+                    <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 rounded-lg p-2.5 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="flex items-center gap-1.5 font-semibold text-slate-300">
-                          <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        <span className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                           Desativados & Restrições de Empenho
                         </span>
 
-                        <div className="flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px] font-medium">
+                        <div className="flex items-center bg-slate-200/70 dark:bg-slate-900 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-[11px] font-medium">
                           <button
                             type="button"
                             onClick={() => setAbaDesativados('VTR')}
                             className={`px-2.5 py-0.5 rounded transition flex items-center gap-1 cursor-pointer ${
                               isVtrTab
-                                ? 'bg-slate-800 text-white font-semibold'
-                                : 'text-slate-400 hover:text-slate-200'
+                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                             }`}
                           >
                             <Truck className="w-3 h-3" />
@@ -869,8 +875,8 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                             onClick={() => setAbaDesativados('BM')}
                             className={`px-2.5 py-0.5 rounded transition flex items-center gap-1 cursor-pointer ${
                               !isVtrTab
-                                ? 'bg-slate-800 text-white font-semibold'
-                                : 'text-slate-400 hover:text-slate-200'
+                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                             }`}
                           >
                             <Users className="w-3 h-3" />
@@ -879,20 +885,20 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400 tabular-nums">
-                        <span className="bg-rose-950/50 border border-rose-800/60 text-rose-300 px-1.5 py-0.5 rounded">
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-600 dark:text-slate-400 tabular-nums">
+                        <span className="bg-rose-50 border border-rose-300 text-rose-800 dark:bg-rose-950/50 dark:border-rose-800/60 dark:text-rose-300 px-1.5 py-0.5 rounded">
                           {totalIndispCategoria} {isVtrTab ? 'VTR' : 'efetivo'} indisponíveis
                           {!isVtrTab && resumoRecursos.brigadistasIndisponiveis > 0
                             ? ` (${resumoRecursos.bmIndisponiveis} BM + ${resumoRecursos.brigadistasIndisponiveis} brig.)`
                             : ''}
                         </span>
                         {restricaoCategoria > 0 && (
-                          <span className="bg-amber-950/50 border border-amber-800/60 text-amber-300 px-1.5 py-0.5 rounded">
+                          <span className="bg-amber-50 border border-amber-300 text-amber-800 dark:bg-amber-950/50 dark:border-amber-800/60 dark:text-amber-300 px-1.5 py-0.5 rounded">
                             {restricaoCategoria} c/ restrição
                           </span>
                         )}
                         {expiracaoCategoria > 0 && (
-                          <span className="bg-slate-900 border border-slate-700 text-slate-300 px-1.5 py-0.5 rounded">
+                          <span className="bg-white border border-slate-300 text-slate-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded">
                             {expiracaoCategoria} c/ expiração
                           </span>
                         )}
@@ -912,13 +918,13 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                             return (
                               <span
                                 key={`${abaDesativados}-${m.codigo}-${m.descricao}`}
-                                className="inline-flex items-center gap-1.5 bg-slate-900 border border-slate-800 text-[10px] text-slate-300 px-2 py-0.5 rounded tabular-nums"
+                                className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded tabular-nums"
                                 title={`Código #${m.codigo} (${m.descricao}): ${m.qtdCategoria} ${
                                   isVtrTab ? 'viaturas' : 'recursos de efetivo'
                                 }${detalheEfetivo}`}
                               >
-                                <span className="text-rose-300 font-medium">{label}</span>
-                                <strong className="text-white">{m.qtdCategoria}</strong>
+                                <span className="text-rose-700 dark:text-rose-300 font-medium">{label}</span>
+                                <strong className="text-slate-900 dark:text-white">{m.qtdCategoria}</strong>
                               </span>
                             );
                           })}
@@ -959,7 +965,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                     const pct = Math.round((item.total / totalRecursos) * 100);
                     const siglaUpper = item.sigla?.toUpperCase();
                     const cor = CORES_SITUACAO_EMPENHO[siglaUpper as any] || {
-                      bg: 'bg-slate-800 text-slate-300',
+                      bg: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300',
                     };
                     const desc =
                       DICIONARIO_SIGLAS.empenho_situacao[siglaUpper as any] || item.descricao;
@@ -967,20 +973,20 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                     return (
                       <div
                         key={idx}
-                        className="bg-slate-950/50 border border-slate-800/70 rounded-lg p-2 flex flex-col justify-between hover:border-slate-700 transition"
+                        className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800/70 rounded-lg p-2 flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition"
                       >
                         <div className="flex items-center gap-1.5 mb-0.5">
                           <span
-                            className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded border border-current/20 ${cor.bg}`}
+                            className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded border ${cor.bg}`}
                           >
                             {siglaUpper}
                           </span>
-                          <span className="text-[11px] text-slate-300 font-medium truncate capitalize">
+                          <span className="text-[11px] text-slate-700 dark:text-slate-300 font-medium truncate capitalize">
                             {desc}
                           </span>
                         </div>
                         <div className="flex items-baseline justify-between mt-0.5 tabular-nums">
-                          <span className="text-base font-bold text-amber-300">{item.total}</span>
+                          <span className="text-base font-bold text-amber-600 dark:text-amber-300">{item.total}</span>
                           <span className="text-[10px] text-slate-500">{pct}%</span>
                         </div>
                       </div>
@@ -992,14 +998,14 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-slate-800/60 mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <div className="pt-2 border-t border-slate-200 dark:border-slate-800/60 mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
           <span>
             {resumoRecursos && resumoRecursos.totalBase > 0
               ? 'Base CAD / Empenhos em campo'
               : 'Recursos empenhados'}
           </span>
           <div className="flex items-center gap-2.5">
-            <span className="text-slate-300 tabular-nums">
+            <span className="text-slate-700 dark:text-slate-300 tabular-nums">
               {resumoRecursos && resumoRecursos.totalBase > 0 ? (
                 <>
                   Base: <strong>{resumoRecursos.totalBase.toLocaleString('pt-BR')}</strong> · Empenho:{' '}
@@ -1022,7 +1028,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                     `cbmmg_cad_recursos_${dataHoraStr}.csv`
                   );
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-950/70 hover:bg-emerald-900/90 text-emerald-300 border border-emerald-700/60 rounded-md text-[11px] font-semibold transition cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/90 dark:text-emerald-300 dark:border-emerald-700/60 rounded-md text-[11px] font-semibold transition cursor-pointer"
                 title={`Exportar CSV completo de ${recursos.length.toLocaleString('pt-BR')} viaturas e recursos conforme filtros`}
               >
                 <FileSpreadsheet className="w-3 h-3" />

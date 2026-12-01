@@ -74,6 +74,27 @@ export default function App() {
   );
   const [toastNotificacao, setToastNotificacao] = useState<string | null>(null);
   const [naturezasVersion, setNaturezasVersion] = useState(0);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('cbmmg_cad_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem('cbmmg_cad_theme', theme);
+    } catch {
+      // Ignora erro de storage em modo privado
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDark ? '#020617' : '#f8fafc');
+    }
+  }, [theme]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -224,7 +245,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-red-600 selection:text-white">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col font-sans selection:bg-red-600 selection:text-white transition-colors">
       {/* 1. Top Bar & PWA Header */}
       <Header
         onOpenSettings={() => setIsSettingsOpen(true)}
@@ -236,6 +257,8 @@ export default function App() {
         autoRefreshAtivo={autoRefreshAtivo}
         onToggleAutoRefresh={() => setAutoRefreshAtivo((prev) => !prev)}
         segundosRestantes={segundosRestantes}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
       />
 
       {/* Main Container */}
@@ -320,6 +343,7 @@ export default function App() {
                 chamadas={chamadasFiltradas}
                 onSelectChamada={setChamadaSelecionada}
                 unidadeSelecionada={filtros.cob}
+                theme={theme}
               />
             )}
             {modoVisualizacao === 'graficos' && (
@@ -350,6 +374,7 @@ export default function App() {
                   chamadas={chamadasFiltradas}
                   onSelectChamada={setChamadaSelecionada}
                   unidadeSelecionada={filtros.cob}
+                  theme={theme}
                 />
                 <ChartsSection
                   chamadas={chamadasFiltradas}
@@ -364,6 +389,7 @@ export default function App() {
                 chamadas={chamadasFiltradas}
                 onSelectChamada={setChamadaSelecionada}
                 unidadeSelecionada={filtros.cob}
+                theme={theme}
               />
             ) : (
               <ChartsSection
@@ -389,10 +415,10 @@ export default function App() {
       </main>
 
       {/* Footer (Desktop) */}
-      <footer className="hidden md:block bg-slate-950 border-t border-slate-900 py-5 text-xs text-slate-500 mt-8">
+      <footer className="hidden md:block bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-900 py-5 text-xs text-slate-600 dark:text-slate-500 mt-8 transition-colors">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
           <div className="flex items-center gap-2">
-            <Shield className="w-3.5 h-3.5 text-red-500" />
+            <Shield className="w-3.5 h-3.5 text-red-600 dark:text-red-500" />
             <span>
               Corpo de Bombeiros Militar de Minas Gerais (CBMMG) • Painel CAD
             </span>
@@ -406,7 +432,7 @@ export default function App() {
       {/* Mobile PWA Bottom Navigation Bar */}
       <nav
         aria-label="Navegação rápida"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800/90 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] flex items-center justify-around text-[11px]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] flex items-center justify-around text-[11px] transition-colors"
       >
         <button
           type="button"
@@ -415,10 +441,10 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-lg transition cursor-pointer ${
-            modoVisualizacao === 'ambos' ? 'text-white font-semibold' : 'text-slate-400'
+            modoVisualizacao === 'ambos' ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <LayoutGrid className={`w-4 h-4 ${modoVisualizacao === 'ambos' ? 'text-red-400' : ''}`} />
+          <LayoutGrid className={`w-4 h-4 ${modoVisualizacao === 'ambos' ? 'text-red-600 dark:text-red-400' : ''}`} />
           <span>Geral</span>
         </button>
         <button
@@ -428,10 +454,10 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-lg transition cursor-pointer ${
-            modoVisualizacao === 'mapa' ? 'text-white font-semibold' : 'text-slate-400'
+            modoVisualizacao === 'mapa' ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <Map className={`w-4 h-4 ${modoVisualizacao === 'mapa' ? 'text-red-400' : ''}`} />
+          <Map className={`w-4 h-4 ${modoVisualizacao === 'mapa' ? 'text-red-600 dark:text-red-400' : ''}`} />
           <span>Mapa</span>
         </button>
         <button
@@ -441,10 +467,10 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-lg transition cursor-pointer ${
-            modoVisualizacao === 'graficos' ? 'text-white font-semibold' : 'text-slate-400'
+            modoVisualizacao === 'graficos' ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <BarChart3 className={`w-4 h-4 ${modoVisualizacao === 'graficos' ? 'text-red-400' : ''}`} />
+          <BarChart3 className={`w-4 h-4 ${modoVisualizacao === 'graficos' ? 'text-red-600 dark:text-red-400' : ''}`} />
           <span>Indicadores</span>
         </button>
         <button
@@ -454,18 +480,18 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded-lg transition cursor-pointer ${
-            modoVisualizacao === 'lista' ? 'text-white font-semibold' : 'text-slate-400'
+            modoVisualizacao === 'lista' ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <List className={`w-4 h-4 ${modoVisualizacao === 'lista' ? 'text-red-400' : ''}`} />
+          <List className={`w-4 h-4 ${modoVisualizacao === 'lista' ? 'text-red-600 dark:text-red-400' : ''}`} />
           <span>Lista ({chamadasFiltradas.length})</span>
         </button>
       </nav>
 
       {/* Floating Notification Toast */}
       {toastNotificacao && (
-        <div className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-50 bg-slate-900 border border-slate-700 text-slate-200 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom duration-200 max-w-[calc(100vw-1.5rem)] sm:max-w-md">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs animate-in slide-in-from-bottom duration-200 max-w-[calc(100vw-1.5rem)] sm:max-w-md">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{toastNotificacao}</span>
         </div>
       )}
