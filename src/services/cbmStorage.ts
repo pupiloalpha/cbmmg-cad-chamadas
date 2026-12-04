@@ -456,14 +456,123 @@ export function classificarCategoriaRecursoEmpenho(
   return 'BRIG';
 }
 
-function normalizarRecursoEmpenho(r: RecursoEmpenhado): RecursoEmpenhado {
+function formatarCodigoUnidadeRec(params: {
+  idUnidadeServico?: string | number;
+  unidadeNome?: string;
+  subunidade?: string;
+  ciaInd?: string;
+  bbm?: string;
+  cob?: string;
+}): string {
+  const cadUn =
+    params.idUnidadeServico !== undefined && params.idUnidadeServico !== null
+      ? obterUnidadeCadPorId(params.idUnidadeServico)
+      : undefined;
+  const parsed = cadUn
+    ? interpretarDescricaoUnidadeCad(cadUn.descricao)
+    : params.unidadeNome
+    ? interpretarDescricaoUnidadeCad(params.unidadeNome)
+    : undefined;
+
+  const bruto =
+    parsed?.subunidade ||
+    parsed?.ciaInd ||
+    parsed?.bbm ||
+    parsed?.hintBbm ||
+    params.subunidade ||
+    params.ciaInd ||
+    params.bbm ||
+    parsed?.cob ||
+    params.cob ||
+    params.unidadeNome ||
+    'CBMMG';
+
+  let token = normalizarTexto(bruto)
+    .replace(/[ºª°]/g, '')
+    .replace(/\s+/g, '');
+
+  if (token.startsWith('APOIODIRECAO')) {
+    token = 'APOIO';
+  }
+  token = token.replace(/[^A-Z0-9]/g, '');
+  return token || 'CBMMG';
+}
+
+function extrairIdLimpoRecursoSemRef(
+  idRecurso?: string | number | null,
+  prefixoAtual?: string
+): string {
+  if (idRecurso !== undefined && idRecurso !== null) {
+    const s = String(idRecurso).trim();
+    if (s && !/^(?:CAD|SN)$/i.test(s) && !/^(?:REC|VTR)-/i.test(s)) {
+      return s;
+    }
+  }
+
+  const pref = String(prefixoAtual || '').trim();
+  if (pref) {
+    const mVtr = pref.match(/^VTR-(.+)$/i);
+    if (mVtr && mVtr[1]) {
+      const candidato = mVtr[1].trim();
+      if (candidato && !/^(?:CAD|SN|PMMG|PCMG)$/i.test(candidato)) {
+        return candidato;
+      }
+    }
+    const mRec = pref.match(/^REC-(?:[A-Z0-9]+-)?(.+)$/i);
+    if (mRec && mRec[1]) {
+      const candidato = mRec[1].trim();
+      if (candidato && !/^(?:CAD|SN)$/i.test(candidato)) {
+        return candidato;
+      }
+    }
+  }
+
+  return 'SN';
+}
+
+function montarPrefixoRecursoSemReferencia(params: {
+  idUnidadeServico?: string | number;
+  unidadeNome?: string;
+  subunidade?: string;
+  ciaInd?: string;
+  bbm?: string;
+  cob?: string;
+  idRecurso?: string | number | null;
+  prefixoAtual?: string;
+}): string {
+  const unidadeCodigo = formatarCodigoUnidadeRec(params);
+  const idCodigo = extrairIdLimpoRecursoSemRef(params.idRecurso, params.prefixoAtual);
+  return `REC-${unidadeCodigo}-${idCodigo}`;
+}
+
+function normalizarRecursoEmpenho(
+  r: RecursoEmpenhado,
+  unidadeFallback?: {
+    subunidade?: string;
+    ciaInd?: string;
+    bbm?: string;
+    cob?: string;
+    nomeUnidade?: string;
+  }
+): RecursoEmpenhado {
   const prefRaw = String(r.prefixo || '').trim();
-  const eraFallbackVtr = /^VTR-/i.test(prefRaw);
+  const eraFallbackVtr = /^VTR-(?!PMMG$|PCMG$|ORG-)/i.test(prefRaw);
   const eraRecSemPrefixo = /^REC-/i.test(prefRaw);
-  const indeterminado = Boolean(r.indeterminado || eraFallbackVtr || eraRecSemPrefixo);
-  const prefixo = eraFallbackVtr
-    ? `REC-${r.idRecurso || prefRaw.slice(4) || 'CAD'}`
-    : prefRaw || `REC-${r.idRecurso || 'CAD'}`;
+  const indeterminado = Boolean(
+    r.indeterminado || !prefRaw || eraFallbackVtr || eraRecSemPrefixo
+  );
+  const prefixo = indeterminado
+    ? montarPrefixoRecursoSemReferencia({
+        idUnidadeServico: r.idUnidadeServico,
+        unidadeNome: r.unidadeNome || unidadeFallback?.nomeUnidade,
+        subunidade: unidadeFallback?.subunidade,
+        ciaInd: unidadeFallback?.ciaInd,
+        bbm: unidadeFallback?.bbm,
+        cob: unidadeFallback?.cob,
+        idRecurso: r.idRecurso,
+        prefixoAtual: prefRaw,
+      })
+    : prefRaw;
 
   const categoria = classificarCategoriaRecursoEmpenho({
     ...r,
@@ -472,14 +581,16 @@ function normalizarRecursoEmpenho(r: RecursoEmpenhado): RecursoEmpenhado {
   });
 
   const tipo =
-    r.tipo ||
-    (categoria === 'IND'
-      ? 'Registro CAD sem prefixo (TR)'
-      : categoria === 'BM'
-      ? 'Bombeiro militar a pé / sem viatura'
-      : categoria === 'BRIG'
-      ? 'Brigadista / Equipe / Posto'
-      : obterDescricaoSubclasseViatura(prefixo) || 'Viatura Operacional');
+    categoria === 'IND'
+      ? (r.codigoSituacaoEmpenhoRecurso || '').toUpperCase() === 'TR'
+        ? 'Registro CAD sem referência (TR)'
+        : 'Registro CAD sem referência'
+      : r.tipo ||
+        (categoria === 'BM'
+          ? 'Bombeiro militar a pé / sem viatura'
+          : categoria === 'BRIG'
+          ? 'Brigadista / Equipe / Posto'
+          : obterDescricaoSubclasseViatura(prefixo) || 'Viatura Operacional');
 
   return {
     ...r,
@@ -561,13 +672,6 @@ export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
     sitChamada = 'E';
   }
 
-  // 2.1. Substituir cálculo inferido de bombeiros por recursos empenhados (sem TR) e normalizar recursos
-  const recursosValidos = (c.recursos || []).map(normalizarRecursoEmpenho);
-  const recursosSemTr = recursosValidos.filter(
-    (r) => (r.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
-  );
-  const totalRecursosSemTr = recursosSemTr.length;
-
   // Classificação híbrida para período chuvoso
   const { relacaoChuva, motivoChuva } = classificarRelacaoChuva(
     codigo,
@@ -579,7 +683,7 @@ export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
   // Re-resolve unidade operacional CBMMG caso tabelas auxiliares já estejam disponíveis
   const unidadeResolvida = resolverUnidadeCbmmg({
     idUnidadeServico: c.idUnidadeServico,
-    recursos: recursosValidos,
+    recursos: c.recursos || [],
     municipio: c.endereco?.municipio || '',
     latitude: c.latitude,
     longitude: c.longitude,
@@ -589,6 +693,15 @@ export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
     subunidadeAtual: c.subunidade,
     nomeUnidadeAtual: c.nomeUnidade,
   });
+
+  // 2.1. Substituir cálculo inferido de bombeiros por recursos empenhados (sem TR) e normalizar recursos
+  const recursosValidos = (c.recursos || []).map((rec) =>
+    normalizarRecursoEmpenho(rec, unidadeResolvida)
+  );
+  const recursosSemTr = recursosValidos.filter(
+    (r) => (r.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
+  );
+  const totalRecursosSemTr = recursosSemTr.length;
 
   const cadUnidadeResp = obterUnidadeCadPorId(c.idUnidadeServico);
   const unidadeResponsavelCad =
@@ -1361,9 +1474,22 @@ export function normalizarRecursoBase(raw: any): RecursoCadAtivo {
   const motivoIndisponibilidadeDescricao =
     obterDescricaoMotivoIndisponibilidade(codIndisponibilidade);
 
+  const prefixoLimpoBase = String(r.prefixo || '').trim();
+  const prefixoBaseFinal =
+    prefixoLimpoBase ||
+    montarPrefixoRecursoSemReferencia({
+      idUnidadeServico: r.idUnidadeServico,
+      unidadeNome: un.nomeUnidade,
+      subunidade: un.subunidade,
+      ciaInd: un.ciaInd,
+      bbm: un.bbm,
+      cob: un.cob,
+      idRecurso: r.id,
+    });
+
   return {
     id: String(r.id || r.prefixo || Math.random()),
-    prefixo: String(r.prefixo || '').trim() || `REC-${r.id || 'CAD'}`,
+    prefixo: prefixoBaseFinal,
     complementoPrefixo,
     idTipoRecurso: r.idTipoRecurso ? String(r.idTipoRecurso) : undefined,
     idMeioMaterial: r.idMeioMaterial ? String(r.idMeioMaterial) : undefined,
@@ -2743,8 +2869,23 @@ export function enriquecerChamada(
           ''
       ).trim();
 
+      const idRecursoBruto =
+        emp.idRecurso !== undefined && emp.idRecurso !== null && String(emp.idRecurso).trim()
+          ? String(emp.idRecurso).trim()
+          : emp.id !== undefined && emp.id !== null && String(emp.id).trim()
+          ? String(emp.id).trim()
+          : '';
+
       const indeterminado = !prefixoBruto;
-      const prefixo = prefixoBruto || `REC-${emp.idRecurso || 'CAD'}`;
+      const empUnidadeIdInit = emp.idUnidadeServico || recBase?.idUnidadeServico || idUnidadeServico;
+      const cadUnRecInit = obterUnidadeCadPorId(empUnidadeIdInit);
+      const prefixo =
+        prefixoBruto ||
+        montarPrefixoRecursoSemReferencia({
+          idUnidadeServico: empUnidadeIdInit,
+          unidadeNome: cadUnRecInit?.descricao || recBase?.nomeUnidade || r.bbm,
+          idRecurso: idRecursoBruto,
+        });
 
       const componentesObj = emp.dadosVigentesComponenteRecursoV1 || emp.componentes || [];
       const componentesLista = Array.isArray(componentesObj)
@@ -2797,8 +2938,13 @@ export function enriquecerChamada(
         }
       }
 
+      const codEmpRec = String(
+        emp.codigoSituacaoEmpenhoRecurso || emp.codigoSituacaoRecurso || 'ED'
+      ).toUpperCase();
       const tipo = indeterminado
-        ? 'Registro CAD sem prefixo (TR)'
+        ? codEmpRec === 'TR'
+          ? 'Registro CAD sem referência (TR)'
+          : 'Registro CAD sem referência'
         : categoriaRecurso === 'BM'
         ? 'Bombeiro militar a pé / sem viatura'
         : categoriaRecurso === 'BRIG'
@@ -2806,7 +2952,7 @@ export function enriquecerChamada(
         : obterDescricaoSubclasseViatura(prefixo) || 'Viatura Operacional';
 
       recursos.push({
-        idRecurso: String(emp.idRecurso || emp.id || prefixo),
+        idRecurso: idRecursoBruto || prefixo,
         prefixo,
         tipo,
         categoriaRecurso,
@@ -2849,6 +2995,24 @@ export function enriquecerChamada(
     bbmAtual: r.bbm,
     ciaIndAtual: r.ciaInd,
   });
+
+  // Atualiza prefixos REC-<unidade>-<id|SN> para recursos sem referência usando a unidade final resolvida da chamada caso o recurso não tenha unidade própria específica
+  for (const rec of recursos) {
+    if (!rec.indeterminado) continue;
+    rec.prefixo = montarPrefixoRecursoSemReferencia({
+      idUnidadeServico: rec.idUnidadeServico,
+      unidadeNome: rec.unidadeNome !== 'CBMMG' ? rec.unidadeNome : nomeUnidade,
+      subunidade,
+      ciaInd,
+      bbm,
+      cob,
+      idRecurso: rec.idRecurso,
+      prefixoAtual: rec.prefixo,
+    });
+    if (!rec.unidadeNome || rec.unidadeNome === 'CBMMG') {
+      rec.unidadeNome = nomeUnidade;
+    }
+  }
 
   // Fallback de coordenadas para sede do município (usa areaBbm territorial caso seja unidade do CEB sem área fixa)
   if (latitude === null || longitude === null) {
