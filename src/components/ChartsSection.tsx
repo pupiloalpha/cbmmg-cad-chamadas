@@ -13,6 +13,7 @@ import {
   calcularDistribuicaoPorSituacao,
   calcularDistribuicaoPorEmpenho,
   calcularEvolucaoHoras,
+  calcularResumoRecursosBase,
 } from '../services/cbmStorage';
 import {
   CORES_SITUACAO_ATENDIMENTO,
@@ -32,6 +33,13 @@ import {
   AlertCircle,
   FileSpreadsheet,
   Users,
+  UserCheck,
+  UserX,
+  ShieldCheck,
+  HardHat,
+  ClipboardCheck,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 interface ChartsSectionProps {
@@ -165,6 +173,10 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
 }) => {
   const [modoHoras, setModoHoras] = React.useState<'24h' | '12h'>('24h');
   const [abaDesativados, setAbaDesativados] = React.useState<'VTR' | 'BM'>('VTR');
+  const [mostrarAuditoriaEfetivo, setMostrarAuditoriaEfetivo] = React.useState(false);
+  const [modoWhatsAppRecurso, setModoWhatsAppRecurso] = React.useState<
+    'VTR' | 'EFETIVO' | 'VTR_EFETIVO'
+  >('VTR');
   const [copiadoWhatsApp, setCopiadoWhatsApp] = React.useState(false);
   const [copiadoWhatsAppVtr, setCopiadoWhatsAppVtr] = React.useState(false);
 
@@ -216,8 +228,11 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
     return linhas.join('\n');
   };
 
-  // Formatação do texto de viaturas (D / E / I) com quantitativo genérico por BBM ou CIA IND BM para WhatsApp
-  const gerarTextoWhatsAppViaturas = (limitarParaUrl = false) => {
+  // Formatação do texto de recursos (Viaturas, Somente Efetivo ou VTR / BM) por BBM ou CIA IND BM para WhatsApp
+  const gerarTextoWhatsAppRecursos = (
+    modo: 'VTR' | 'EFETIVO' | 'VTR_EFETIVO',
+    limitarParaUrl = false
+  ) => {
     const agora = new Date();
     const dataHora = agora.toLocaleString('pt-BR', {
       day: '2-digit',
@@ -227,43 +242,39 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
       minute: '2-digit',
     });
     const filtrosResumo = formatarResumoFiltrosWhatsApp(filtros, 'viaturas');
-    const viaturas = recursos.filter((r) => r.categoriaRecurso === 'VTR');
 
-    let totalDisp = 0;
-    let totalEmp = 0;
-    let totalIndisp = 0;
-
-    interface GrupoUnidadeVtr {
+    type TipoUnidadeWhatsApp = 'BBM' | 'CIA_IND' | 'OUTRO';
+    interface GrupoUnidadeRecursos {
       nomeUnidadePrincipal: string;
-      tipo: 'BBM' | 'CIA_IND' | 'OUTRO';
-      disponiveis: number;
-      empenhadas: number;
-      indisponiveis: number;
+      tipo: TipoUnidadeWhatsApp;
+      itens: RecursoCadAtivo[];
     }
 
     const obterUnidadePrincipal = (
-      v: RecursoCadAtivo
-    ): { nome: string; tipo: 'BBM' | 'CIA_IND' | 'OUTRO' } => {
-      const cia = v.ciaInd?.trim();
+      r: RecursoCadAtivo
+    ): { nome: string; tipo: TipoUnidadeWhatsApp } => {
+      const cia = r.ciaInd?.trim();
       if (cia) {
         const nomeCia = /\bBM$/i.test(cia) ? cia : `${cia} BM`;
         return { nome: nomeCia, tipo: 'CIA_IND' };
       }
 
-      const bbm = v.bbm?.trim();
+      const bbm = r.bbm?.trim();
       if (bbm) {
         const isBbm = /\bBBM$/i.test(bbm);
         return { nome: bbm, tipo: isBbm ? 'BBM' : 'OUTRO' };
       }
 
-      const fallback = v.cob?.trim() || v.nomeUnidade?.trim() || 'Unidade não identificada';
+      const fallback = r.cob?.trim() || r.nomeUnidade?.trim() || 'Unidade não identificada';
       return { nome: fallback, tipo: 'OUTRO' };
     };
 
-    const gruposMap = new Map<string, GrupoUnidadeVtr>();
+    const recursosFiltradosModo =
+      modo === 'VTR' ? recursos.filter((r) => r.categoriaRecurso === 'VTR') : recursos;
 
-    for (const v of viaturas) {
-      const { nome, tipo } = obterUnidadePrincipal(v);
+    const gruposMap = new Map<string, GrupoUnidadeRecursos>();
+    for (const r of recursosFiltradosModo) {
+      const { nome, tipo } = obterUnidadePrincipal(r);
       const chave = `${tipo}||${nome.toUpperCase()}`;
 
       let grupo = gruposMap.get(chave);
@@ -271,26 +282,14 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
         grupo = {
           nomeUnidadePrincipal: nome,
           tipo,
-          disponiveis: 0,
-          empenhadas: 0,
-          indisponiveis: 0,
+          itens: [],
         };
         gruposMap.set(chave, grupo);
       }
-
-      if (v.codigoSituacaoRecurso === 'E') {
-        totalEmp++;
-        grupo.empenhadas++;
-      } else if (v.codigoSituacaoRecurso === 'I') {
-        totalIndisp++;
-        grupo.indisponiveis++;
-      } else {
-        totalDisp++;
-        grupo.disponiveis++;
-      }
+      grupo.itens.push(r);
     }
 
-    const ordemTipo: Record<GrupoUnidadeVtr['tipo'], number> = {
+    const ordemTipo: Record<TipoUnidadeWhatsApp, number> = {
       BBM: 0,
       CIA_IND: 1,
       OUTRO: 2,
@@ -305,31 +304,132 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
       });
     });
 
+    const resumoGeral = calcularResumoRecursosBase(recursosFiltradosModo);
+
+    if (modo === 'VTR') {
+      const linhas: string[] = [
+        `*CBMMG - SITUAÇÃO DE VIATURAS*`,
+        `Posição: ${dataHora}`,
+        `Filtros: ${filtrosResumo.join(' | ')}`,
+        `Total Geral: *${resumoGeral.viaturasTotal}* Disponível: *${resumoGeral.viaturasDisponiveis}*`,
+        `Empenho: *${resumoGeral.viaturasEmCampo}*`,
+        `Baixadas: *${resumoGeral.viaturasIndisponiveis}*`,
+        ``,
+      ];
+
+      if (unidadesOrdenadas.length === 0) {
+        linhas.push(`_Nenhuma viatura encontrada para os filtros aplicados._`);
+        linhas.push(``);
+      } else {
+        for (const u of unidadesOrdenadas) {
+          const ru = calcularResumoRecursosBase(u.itens);
+          const bloco = [
+            `*${u.nomeUnidadePrincipal}* — Total: *${ru.viaturasTotal}*`,
+            `Disponível: *${ru.viaturasDisponiveis}*`,
+            `Empenho: *${ru.viaturasEmCampo}*`,
+            `Baixadas: *${ru.viaturasIndisponiveis}*`,
+            ``,
+          ];
+
+          if (
+            limitarParaUrl &&
+            encodeURIComponent([...linhas, ...bloco].join('\n')).length > 5500
+          ) {
+            linhas.push(`_Lista completa copiada para a área de transferência (Ctrl+V)._`);
+            linhas.push(``);
+            break;
+          }
+          linhas.push(...bloco);
+        }
+      }
+
+      linhas.push(`_Fonte: Sistema CAD / COBOM_`);
+      return linhas.join('\n');
+    }
+
+    if (modo === 'EFETIVO') {
+      const brigAtivosGeral =
+        resumoGeral.brigadistasDisponiveis + resumoGeral.brigadistasEmCampo;
+      const linhas: string[] = [
+        `*CBMMG - SITUAÇÃO DO EFETIVO*`,
+        `Posição: ${dataHora}`,
+        `Filtros: ${filtrosResumo.join(' | ')}`,
+        `*Total Geral (D+E)*`,
+        `- ${resumoGeral.militaresEmServicoTotal} BM`,
+        `- ${brigAtivosGeral} Brigadistas`,
+        ``,
+      ];
+
+      let possuiUnidadeEfetivo = false;
+      for (const u of unidadesOrdenadas) {
+        const ru = calcularResumoRecursosBase(u.itens);
+        const brigAtivosUnidade = ru.brigadistasDisponiveis + ru.brigadistasEmCampo;
+        if (ru.militaresEmServicoTotal === 0 && brigAtivosUnidade === 0) {
+          continue;
+        }
+        possuiUnidadeEfetivo = true;
+
+        const bloco = [
+          `*${u.nomeUnidadePrincipal}*`,
+          `- ${ru.militaresEmServicoTotal} BM`,
+          `- ${brigAtivosUnidade} Brigadistas`,
+          ``,
+        ];
+
+        if (
+          limitarParaUrl &&
+          encodeURIComponent([...linhas, ...bloco].join('\n')).length > 5500
+        ) {
+          linhas.push(`_Lista completa copiada para a área de transferência (Ctrl+V)._`);
+          linhas.push(``);
+          break;
+        }
+        linhas.push(...bloco);
+      }
+
+      if (!possuiUnidadeEfetivo) {
+        linhas.push(`_Nenhum efetivo em serviço encontrado para os filtros aplicados._`);
+        linhas.push(``);
+      }
+
+      linhas.push(`_Fonte: Sistema CAD / COBOM_`);
+      return linhas.join('\n');
+    }
+
+    // Modo VTR_EFETIVO: mesmo formato de Viaturas com a linha "Efetivo: X BM" por unidade
     const linhas: string[] = [
-      `*CBMMG - SITUAÇÃO DE VIATURAS*`,
+      `*CBMMG - SITUAÇÃO DE VIATURAS E EFETIVO*`,
       `Posição: ${dataHora}`,
       `Filtros: ${filtrosResumo.join(' | ')}`,
-      `Total Geral: *${viaturas.length}* Disponível: *${totalDisp}*`,
-      `Empenho: *${totalEmp}*`,
-      `Baixadas: *${totalIndisp}*`,
+      `Total Geral: *${resumoGeral.viaturasTotal}* Disponível: *${resumoGeral.viaturasDisponiveis}*`,
+      `Empenho: *${resumoGeral.viaturasEmCampo}*`,
+      `Baixadas: *${resumoGeral.viaturasIndisponiveis}*`,
+      `Efetivo: *${resumoGeral.militaresEmServicoTotal} BM*`,
       ``,
     ];
 
     if (unidadesOrdenadas.length === 0) {
-      linhas.push(`_Nenhuma viatura encontrada para os filtros aplicados._`);
+      linhas.push(`_Nenhum recurso encontrado para os filtros aplicados._`);
       linhas.push(``);
     } else {
       for (const u of unidadesOrdenadas) {
-        const totalUnidade = u.disponiveis + u.empenhadas + u.indisponiveis;
+        const ru = calcularResumoRecursosBase(u.itens);
+        if (ru.viaturasTotal === 0 && ru.militaresEmServicoTotal === 0) {
+          continue;
+        }
         const bloco = [
-          `*${u.nomeUnidadePrincipal}* — Total: *${totalUnidade}*`,
-          `Disponível: *${u.disponiveis}*`,
-          `Empenho: *${u.empenhadas}*`,
-          `Baixadas: *${u.indisponiveis}*`,
+          `*${u.nomeUnidadePrincipal}* — Total: *${ru.viaturasTotal}*`,
+          `Disponível: *${ru.viaturasDisponiveis}*`,
+          `Empenho: *${ru.viaturasEmCampo}*`,
+          `Baixadas: *${ru.viaturasIndisponiveis}*`,
+          `Efetivo: *${ru.militaresEmServicoTotal} BM*`,
           ``,
         ];
 
-        if (limitarParaUrl && encodeURIComponent([...linhas, ...bloco].join('\n')).length > 5500) {
+        if (
+          limitarParaUrl &&
+          encodeURIComponent([...linhas, ...bloco].join('\n')).length > 5500
+        ) {
           linhas.push(`_Lista completa copiada para a área de transferência (Ctrl+V)._`);
           linhas.push(``);
           break;
@@ -350,8 +450,10 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
     }, 4000);
   };
 
-  const handleCopiarWhatsAppViaturas = async () => {
-    await copiarTextoAreaTransferencia(gerarTextoWhatsAppViaturas(false));
+  const handleCopiarWhatsAppRecursos = async (
+    modo: 'VTR' | 'EFETIVO' | 'VTR_EFETIVO' = modoWhatsAppRecurso
+  ) => {
+    await copiarTextoAreaTransferencia(gerarTextoWhatsAppRecursos(modo, false));
     setCopiadoWhatsAppVtr(true);
     setTimeout(() => {
       setCopiadoWhatsAppVtr(false);
@@ -690,42 +792,99 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
               </h3>
             </div>
 
-            {recursos.some((r) => r.categoriaRecurso === 'VTR') && (
-              <button
-                type="button"
-                onClick={handleCopiarWhatsAppViaturas}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer shadow-sm active:scale-95 ${
-                  copiadoWhatsAppVtr
-                    ? 'bg-emerald-100 text-emerald-900 border-emerald-500 ring-1 ring-emerald-500/30 dark:bg-emerald-900/90 dark:text-emerald-200 dark:ring-emerald-500/40'
-                    : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/90 dark:text-emerald-400 dark:border-emerald-700/60'
-                }`}
-                title="Copiar quantitativo de viaturas por BBM ou CIA IND BM para envio no WhatsApp"
-              >
-                {copiadoWhatsAppVtr ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
-                    <span className="text-[11px] font-bold">Copiado p/ WhatsApp!</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    <span className="text-[11px]">Enviar WhatsApp</span>
-                  </>
-                )}
-              </button>
+            {recursos.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div
+                  className="flex items-center bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-[10px] font-medium"
+                  role="group"
+                  aria-label="Modo de envio para WhatsApp"
+                >
+                  {(
+                    [
+                      {
+                        id: 'VTR',
+                        label: 'VTR',
+                        hint: 'Enviar somente Viaturas',
+                      },
+                      {
+                        id: 'EFETIVO',
+                        label: 'Efetivo',
+                        hint: 'Enviar somente Efetivo militar e brigadistas',
+                      },
+                      {
+                        id: 'VTR_EFETIVO',
+                        label: 'VTR/BM',
+                        hint: 'Enviar viaturas acrescidas da linha Efetivo: X BM por unidade',
+                      },
+                    ] as const
+                  ).map((op) => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => {
+                        setModoWhatsAppRecurso(op.id);
+                        setCopiadoWhatsAppVtr(false);
+                      }}
+                      className={`px-2 py-0.5 rounded transition cursor-pointer ${
+                        modoWhatsAppRecurso === op.id
+                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-xs dark:shadow-none'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                      title={op.hint}
+                    >
+                      {op.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleCopiarWhatsAppRecursos(modoWhatsAppRecurso)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer shadow-sm active:scale-95 ${
+                    copiadoWhatsAppVtr
+                      ? 'bg-emerald-100 text-emerald-900 border-emerald-500 ring-1 ring-emerald-500/30 dark:bg-emerald-900/90 dark:text-emerald-200 dark:ring-emerald-500/40'
+                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/90 dark:text-emerald-400 dark:border-emerald-700/60'
+                  }`}
+                  title={
+                    modoWhatsAppRecurso === 'VTR'
+                      ? 'Copiar quantitativo de viaturas por BBM ou CIA IND BM para WhatsApp'
+                      : modoWhatsAppRecurso === 'EFETIVO'
+                      ? 'Copiar total de BM e brigadistas (D+E) por BBM ou CIA IND BM para WhatsApp'
+                      : 'Copiar situação de viaturas com Efetivo: X BM por BBM ou CIA IND BM para WhatsApp'
+                  }
+                >
+                  {copiadoWhatsAppVtr ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
+                      <span className="text-[11px] font-bold">Copiado!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                      <span className="text-[11px]">Enviar WhatsApp</span>
+                    </>
+                  )}
+                </button>
+              </div>
             )}
           </div>
 
-          {/* Feedback com confirmação e atalho direto para o WhatsApp (Viaturas) */}
+          {/* Feedback com confirmação e atalho direto para o WhatsApp (Viaturas / Efetivo / VTR+BM) */}
           {copiadoWhatsAppVtr && (
             <div className="mb-2 bg-emerald-50 border border-emerald-300 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-800/80 dark:text-emerald-200 px-3 py-1.5 rounded-lg text-[11px] flex items-center justify-between animate-in fade-in">
               <span className="flex items-center gap-1.5 truncate">
                 <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                <span>Relatório de viaturas copiado! Cole no WhatsApp (Ctrl+V).</span>
+                <span>
+                  {modoWhatsAppRecurso === 'VTR'
+                    ? 'Relatório de viaturas copiado! Cole no WhatsApp (Ctrl+V).'
+                    : modoWhatsAppRecurso === 'EFETIVO'
+                    ? 'Relatório de efetivo copiado! Cole no WhatsApp (Ctrl+V).'
+                    : 'Relatório VTR / Efetivo copiado! Cole no WhatsApp (Ctrl+V).'}
+                </span>
               </span>
               <a
                 href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                  gerarTextoWhatsAppViaturas(true)
+                  gerarTextoWhatsAppRecursos(modoWhatsAppRecurso, true)
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -812,8 +971,11 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                           <span className={`text-lg font-bold ${item.valorClass}`}>
                             {item.total.toLocaleString('pt-BR')}
                           </span>
-                          <span className="text-[10px] text-slate-600 dark:text-slate-400 truncate">
-                            {item.vtr} VTR · {item.efetivo} efet.
+                          <span
+                            className="text-[10px] text-slate-600 dark:text-slate-400 truncate"
+                            title={`Registros na base CAD: ${item.vtr} viaturas + ${item.efetivo} registros de efetivo (BM/BRIG)`}
+                          >
+                            {item.vtr} VTR · {item.efetivo} reg. efet.
                           </span>
                         </div>
                         {item.extra && (
@@ -826,22 +988,329 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                   })}
                 </div>
 
+                {/* Destaque: Efetivo Militar (VTR vs Recursos vs Indisponíveis) & Brigadistas */}
+                <div className="bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 rounded-lg p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                      <Users className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                      Composição do Efetivo &amp; Brigadistas
+                    </span>
+                    <span
+                      className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30 px-1.5 py-0.5 rounded tabular-nums"
+                      title="Total auditado de militares em serviço (integrantes de viaturas D/E + recursos BM D/E, sem duplicidade)"
+                    >
+                      Em serviço (D+E): {resumoRecursos.militaresEmServicoTotal.toLocaleString('pt-BR')} mil.
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {/* 1. Militares integrantes de viaturas (D/E) */}
+                    <div className="bg-white dark:bg-slate-900/85 border border-cyan-200/80 dark:border-cyan-500/25 rounded-lg p-2.5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-1.5 mb-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <UserCheck className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            Integrantes de Viaturas
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border bg-cyan-50 border-cyan-200 text-cyan-700 dark:bg-cyan-500/15 dark:border-cyan-500/35 dark:text-cyan-300 shrink-0">
+                          Em serviço
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                        <span className="text-lg font-bold text-cyan-700 dark:text-cyan-300">
+                          {resumoRecursos.militaresEmViaturaServico.toLocaleString('pt-BR')}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          militares em VTR
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-600 dark:text-slate-400 tabular-nums truncate">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          {resumoRecursos.militaresEmViaturaDisponiveis.toLocaleString('pt-BR')} disp.
+                        </span>{' '}
+                        ·{' '}
+                        <span className="text-amber-700 dark:text-amber-300 font-medium">
+                          {resumoRecursos.militaresEmViaturaEmCampo.toLocaleString('pt-BR')} emp.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 2. Militares como recursos BM (D/E) */}
+                    <div className="bg-white dark:bg-slate-900/85 border border-emerald-200/80 dark:border-emerald-500/25 rounded-lg p-2.5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-1.5 mb-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            Militares como Recursos
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-300 shrink-0">
+                          Em serviço
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                        <span className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
+                          {resumoRecursos.militaresRecursoBmServico.toLocaleString('pt-BR')}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          em {(resumoRecursos.bmDisponiveis + resumoRecursos.bmEmCampo).toLocaleString('pt-BR')} reg. CAD
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-600 dark:text-slate-400 tabular-nums truncate">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          {resumoRecursos.militaresRecursoBmDisponiveis.toLocaleString('pt-BR')} disp.
+                        </span>{' '}
+                        ·{' '}
+                        <span className="text-amber-700 dark:text-amber-300 font-medium">
+                          {resumoRecursos.militaresRecursoBmEmCampo.toLocaleString('pt-BR')} emp.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 3. Militares indisponíveis (I - fora de serviço) */}
+                    <div className="bg-white dark:bg-slate-900/85 border border-rose-200/80 dark:border-rose-500/25 rounded-lg p-2.5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-1.5 mb-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <UserX className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            Militares Indisponíveis
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/15 dark:border-rose-500/35 dark:text-rose-300 shrink-0">
+                          Fora de serviço
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                        <span className="text-lg font-bold text-rose-700 dark:text-rose-300">
+                          {resumoRecursos.militaresIndisponiveisTotal.toLocaleString('pt-BR')}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          situação I
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-600 dark:text-slate-400 tabular-nums truncate">
+                        {resumoRecursos.militaresIndisponiveisRecursoBm.toLocaleString('pt-BR')} mil. BM ·{' '}
+                        {resumoRecursos.militaresIndisponiveisEmViatura.toLocaleString('pt-BR')} em VTR indisp.
+                      </div>
+                    </div>
+
+                    {/* 4. Brigadistas (BRIG) */}
+                    <div className="bg-white dark:bg-slate-900/85 border border-amber-200/80 dark:border-amber-500/25 rounded-lg p-2.5 flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-1.5 mb-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <HardHat className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            Brigadistas
+                          </span>
+                        </div>
+                        <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-500/15 dark:border-amber-500/35 dark:text-amber-300 shrink-0">
+                          BRIG / Apoio
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                        <span className="text-lg font-bold text-amber-700 dark:text-amber-300">
+                          {resumoRecursos.brigadistasTotal.toLocaleString('pt-BR')}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          recursos BRIG
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-600 dark:text-slate-400 tabular-nums truncate">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          {resumoRecursos.brigadistasDisponiveis.toLocaleString('pt-BR')} disp.
+                        </span>{' '}
+                        ·{' '}
+                        <span className="text-amber-700 dark:text-amber-300 font-medium">
+                          {resumoRecursos.brigadistasEmCampo.toLocaleString('pt-BR')} emp.
+                        </span>{' '}
+                        ·{' '}
+                        <span className="text-rose-700 dark:text-rose-400 font-medium">
+                          {resumoRecursos.brigadistasIndisponiveis.toLocaleString('pt-BR')} indisp.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Barra e Painel de Auditoria: Registros CAD BM × Militares Individuais */}
+                  {(() => {
+                    const regBmAtivos = resumoRecursos.bmDisponiveis + resumoRecursos.bmEmCampo;
+                    const difEquipesIndisp = resumoRecursos.equipesMultiMilitares
+                      .filter((eq) => eq.situacao === 'I')
+                      .reduce((acc, eq) => acc + eq.diferencaRegistros, 0);
+                    const difEquipesServico = resumoRecursos.equipesMultiMilitares
+                      .filter((eq) => eq.situacao !== 'I')
+                      .reduce((acc, eq) => acc + eq.diferencaRegistros, 0);
+
+                    return (
+                      <div className="border-t border-slate-200/80 dark:border-slate-800/80 pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                          <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 tabular-nums min-w-0">
+                            <ClipboardCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                            <span className="truncate">
+                              <strong className="text-slate-700 dark:text-slate-300">Auditoria BM:</strong>{' '}
+                              D/E {regBmAtivos} reg. →{' '}
+                              <strong className="text-slate-800 dark:text-slate-200">
+                                {resumoRecursos.militaresRecursoBmServico} mil.
+                              </strong>{' '}
+                              · I {resumoRecursos.bmIndisponiveis} reg. →{' '}
+                              <strong className="text-slate-800 dark:text-slate-200">
+                                {resumoRecursos.militaresIndisponiveisRecursoBm} mil.
+                              </strong>
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setMostrarAuditoriaEfetivo((prev) => !prev)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium transition cursor-pointer shrink-0 tabular-nums"
+                            title="Exibir conciliação completa entre registros de recurso BM no CAD e militares individuais (equipes multi-integrantes e deduplicação)"
+                          >
+                            <span>
+                              {resumoRecursos.equipesMultiMilitares.length > 0
+                                ? `${resumoRecursos.equipesMultiMilitares.length} equipes c/ +1 mil.`
+                                : 'Auditar contagem'}
+                            </span>
+                            {mostrarAuditoriaEfetivo ? (
+                              <ChevronUp className="w-3 h-3" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+
+                        {mostrarAuditoriaEfetivo && (
+                          <div className="mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 space-y-2 text-[10px]">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 tabular-nums">
+                              <div className="bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded p-2">
+                                <div className="font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
+                                  Conciliação Indisponíveis (I)
+                                </div>
+                                <div className="text-slate-600 dark:text-slate-400">
+                                  {resumoRecursos.bmIndisponiveis} reg. BM{' '}
+                                  {difEquipesIndisp >= 0 ? `+ ${difEquipesIndisp}` : difEquipesIndisp} de equipes{' '}
+                                  {resumoRecursos.bmSobreposicaoServicoIndisp > 0
+                                    ? `- ${resumoRecursos.bmSobreposicaoServicoIndisp} ativos D/E `
+                                    : ''}
+                                  {resumoRecursos.bmDuplicadosIndisp > 0
+                                    ? `- ${resumoRecursos.bmDuplicadosIndisp} dupl. `
+                                    : ''}
+                                  ={' '}
+                                  <strong className="text-rose-700 dark:text-rose-300">
+                                    {resumoRecursos.militaresIndisponiveisRecursoBm} mil. BM
+                                  </strong>
+                                </div>
+                                <div className="text-slate-500 mt-0.5">
+                                  + {resumoRecursos.militaresIndisponiveisEmViatura} em VTR indisp. ={' '}
+                                  <strong>{resumoRecursos.militaresIndisponiveisTotal} mil. indisp.</strong>
+                                </div>
+                              </div>
+
+                              <div className="bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded p-2">
+                                <div className="font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
+                                  Conciliação Em Serviço (D/E)
+                                </div>
+                                <div className="text-slate-600 dark:text-slate-400">
+                                  {regBmAtivos} reg. BM{' '}
+                                  {difEquipesServico >= 0 ? `+ ${difEquipesServico}` : difEquipesServico} de equipes{' '}
+                                  {resumoRecursos.bmDuplicadosServico > 0
+                                    ? `- ${resumoRecursos.bmDuplicadosServico} dupl. `
+                                    : ''}
+                                  ={' '}
+                                  <strong className="text-emerald-700 dark:text-emerald-300">
+                                    {resumoRecursos.militaresRecursoBmServico} mil. BM
+                                  </strong>
+                                </div>
+                                <div className="text-slate-500 mt-0.5">
+                                  + {resumoRecursos.militaresEmViaturaServico} em VTR D/E ={' '}
+                                  <strong>{resumoRecursos.militaresEmServicoTotal} mil. em serviço</strong>
+                                </div>
+                              </div>
+                            </div>
+
+                            {resumoRecursos.equipesMultiMilitares.length > 0 ? (
+                              <div className="space-y-1">
+                                <div className="text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                                  Registros BM com equipe multi-integrante (ou ≠ 1 militar):
+                                </div>
+                                <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 border border-slate-200/80 dark:border-slate-800 rounded">
+                                  {resumoRecursos.equipesMultiMilitares.map((eq) => (
+                                    <div
+                                      key={eq.id}
+                                      className="px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 bg-white dark:bg-slate-900/60 tabular-nums"
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <span
+                                          className={`font-mono font-bold text-[9px] px-1 py-0.5 rounded border shrink-0 ${
+                                            eq.situacao === 'I'
+                                              ? 'bg-rose-50 border-rose-300 text-rose-700 dark:bg-rose-500/15 dark:border-rose-500/35 dark:text-rose-300'
+                                              : eq.situacao === 'E'
+                                              ? 'bg-amber-50 border-amber-300 text-amber-800 dark:bg-amber-500/15 dark:border-amber-500/35 dark:text-amber-300'
+                                              : 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-300'
+                                          }`}
+                                        >
+                                          {eq.situacao}
+                                        </span>
+                                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                          {eq.prefixo}
+                                        </span>
+                                        <span className="text-slate-500 truncate">
+                                          · {eq.unidade}
+                                          {eq.motivoIndisponibilidade ? ` · ${eq.motivoIndisponibilidade}` : ''}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                          {eq.qtdMilitares} mil. (
+                                          {eq.diferencaRegistros >= 0
+                                            ? `+${eq.diferencaRegistros}`
+                                            : eq.diferencaRegistros}
+                                          )
+                                        </span>
+                                        {eq.codigosMilitares.length > 0 && (
+                                          <span
+                                            className="font-mono text-[9px] text-slate-500 dark:text-slate-400 max-w-[200px] truncate"
+                                            title={eq.codigosMilitares.join(', ')}
+                                          >
+                                            [{eq.codigosMilitares.join(', ')}]
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="text-slate-500">
+                                Todos os registros BM possuem exatamente 1 militar vinculado neste filtro.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+
                 {/* Desativados, Restrições e Expiração */}
                 {(resumoRecursos.comRestricaoTotal > 0 ||
                   resumoRecursos.comExpiracaoTotal > 0 ||
                   resumoRecursos.motivosIndisponibilidade.length > 0) && (() => {
                   const isVtrTab = abaDesativados === 'VTR';
+                  const totalEfetivoMilIndisp =
+                    resumoRecursos.militaresIndisponiveisRecursoBm +
+                    resumoRecursos.brigadistasIndisponiveis;
                   const motivosFiltrados = resumoRecursos.motivosIndisponibilidade
                     .map((m) => ({
                       ...m,
-                      qtdCategoria: isVtrTab ? m.viaturas : m.efetivo,
+                      qtdCategoria: isVtrTab ? m.viaturas : m.bmMilitares + m.brigadistas,
                     }))
                     .filter((m) => m.qtdCategoria > 0)
                     .sort((a, b) => b.qtdCategoria - a.qtdCategoria);
 
                   const totalIndispCategoria = isVtrTab
                     ? resumoRecursos.viaturasIndisponiveis
-                    : resumoRecursos.efetivoIndisponivel;
+                    : totalEfetivoMilIndisp;
                   const restricaoCategoria = isVtrTab
                     ? resumoRecursos.viaturasComRestricao
                     : resumoRecursos.efetivoComRestricao;
@@ -880,7 +1349,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                             }`}
                           >
                             <Users className="w-3 h-3" />
-                            BM ({resumoRecursos.efetivoIndisponivel})
+                            BM ({totalEfetivoMilIndisp})
                           </button>
                         </div>
                       </div>
@@ -889,7 +1358,7 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                         <span className="bg-rose-50 border border-rose-300 text-rose-800 dark:bg-rose-950/50 dark:border-rose-800/60 dark:text-rose-300 px-1.5 py-0.5 rounded">
                           {totalIndispCategoria} {isVtrTab ? 'VTR' : 'efetivo'} indisponíveis
                           {!isVtrTab && resumoRecursos.brigadistasIndisponiveis > 0
-                            ? ` (${resumoRecursos.bmIndisponiveis} BM + ${resumoRecursos.brigadistasIndisponiveis} brig.)`
+                            ? ` (${resumoRecursos.militaresIndisponiveisRecursoBm} BM + ${resumoRecursos.brigadistasIndisponiveis} brig.)`
                             : ''}
                         </span>
                         {restricaoCategoria > 0 && (
@@ -912,15 +1381,19 @@ export const ChartsSection: React.FC<ChartsSectionProps> = ({
                               m.descricao
                             );
                             const detalheEfetivo =
-                              !isVtrTab && m.brigadistas > 0
-                                ? ` (${m.bm} BM + ${m.brigadistas} Brigadistas)`
+                              !isVtrTab
+                                ? m.brigadistas > 0
+                                  ? ` (${m.bmMilitares} BM + ${m.brigadistas} Brigadistas)`
+                                  : m.bmMilitares !== m.bm
+                                  ? ` (${m.bmMilitares} mil. em ${m.bm} reg. CAD)`
+                                  : ''
                                 : '';
                             return (
                               <span
                                 key={`${abaDesativados}-${m.codigo}-${m.descricao}`}
                                 className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded tabular-nums"
                                 title={`Código #${m.codigo} (${m.descricao}): ${m.qtdCategoria} ${
-                                  isVtrTab ? 'viaturas' : 'recursos de efetivo'
+                                  isVtrTab ? 'viaturas' : 'militares/efetivo'
                                 }${detalheEfetivo}`}
                               >
                                 <span className="text-rose-700 dark:text-rose-300 font-medium">{label}</span>

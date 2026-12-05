@@ -239,11 +239,11 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
         </div>
       </button>
 
-      {/* 4. Viaturas & Recursos da Base CAD */}
+      {/* 4. Viaturas & Efetivo em Serviço (Base CAD) */}
       {resumoRecursos && resumoRecursos.totalBase > 0 ? (
         <div
           className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-xs dark:shadow-none rounded-xl p-3.5 flex flex-col justify-between"
-          title={`Soma exata da base CAD (${resumoRecursos.totalBase.toLocaleString('pt-BR')}): ${resumoRecursos.viaturasEmCampo} VTR em campo + ${resumoRecursos.viaturasDisponiveis} VTR disponíveis + ${resumoRecursos.viaturasIndisponiveis} VTR indisponíveis + ${resumoRecursos.bmTotal} recursos BM${resumoRecursos.brigadistasTotal > 0 ? ` + ${resumoRecursos.brigadistasTotal} brigadistas` : ''}`}
+          title={`Frota CAD (${resumoRecursos.viaturasTotal.toLocaleString('pt-BR')} VTR): ${resumoRecursos.viaturasEmCampo} em campo + ${resumoRecursos.viaturasDisponiveis} disponíveis + ${resumoRecursos.viaturasIndisponiveis} indisponíveis | Militares de serviço (${resumoRecursos.militaresEmServicoTotal.toLocaleString('pt-BR')}): ${resumoRecursos.militaresRecursoBmServico.toLocaleString('pt-BR')} como recursos BM (D/E) + ${resumoRecursos.militaresEmViaturaServico.toLocaleString('pt-BR')} integrantes de viaturas (D/E). Indisponíveis excluídos.`}
         >
           <div className="flex items-center justify-between mb-1.5 gap-1">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -251,7 +251,7 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
             </span>
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                Base {resumoRecursos.totalBase.toLocaleString('pt-BR')}
+                Frota {resumoRecursos.viaturasTotal.toLocaleString('pt-BR')}
               </span>
               <Truck className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
             </div>
@@ -273,20 +273,17 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
               </strong>{' '}
               indisp.
             </div>
-            <div className="truncate text-slate-500">
-              <strong className="text-slate-800 dark:text-slate-200 font-semibold">
-                {resumoRecursos.bmTotal.toLocaleString('pt-BR')}
-              </strong>{' '}
-              BM
-              {resumoRecursos.brigadistasTotal > 0 && (
-                <>
-                  {' '}·{' '}
-                  <strong className="text-slate-700 dark:text-slate-300 font-semibold">
-                    {resumoRecursos.brigadistasTotal.toLocaleString('pt-BR')}
-                  </strong>{' '}
-                  brig.
-                </>
-              )}
+            <div
+              className="truncate text-slate-500 flex items-center gap-1"
+              title={`${resumoRecursos.militaresEmServicoDisponiveis.toLocaleString('pt-BR')} disp. · ${resumoRecursos.militaresEmServicoEmCampo.toLocaleString('pt-BR')} emp. (${resumoRecursos.militaresRecursoBmServico.toLocaleString('pt-BR')} rec. BM + ${resumoRecursos.militaresEmViaturaServico.toLocaleString('pt-BR')} guarnição VTR)`}
+            >
+              <Users className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span className="truncate">
+                <strong className="text-slate-800 dark:text-slate-200 font-semibold">
+                  {resumoRecursos.militaresEmServicoTotal.toLocaleString('pt-BR')}
+                </strong>{' '}
+                militares de serviço
+              </span>
             </div>
           </div>
         </div>

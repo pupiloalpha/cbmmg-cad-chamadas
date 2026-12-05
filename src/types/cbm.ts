@@ -274,7 +274,19 @@ export interface MotivoRecursoResumo {
   viaturas: number;
   efetivo: number;
   bm: number;
+  bmMilitares: number;
   brigadistas: number;
+}
+
+export interface EquipeMultiMilitarAudit {
+  id: string;
+  prefixo: string;
+  unidade: string;
+  situacao: 'D' | 'E' | 'I';
+  qtdMilitares: number;
+  diferencaRegistros: number;
+  motivoIndisponibilidade?: string;
+  codigosMilitares: string[];
 }
 
 export interface ResumoRecursosBase {
@@ -295,6 +307,22 @@ export interface ResumoRecursosBase {
   efetivoEmCampo: number;
   efetivoDisponivel: number;
   efetivoIndisponivel: number;
+  militaresEmServicoTotal: number;
+  militaresEmServicoDisponiveis: number;
+  militaresEmServicoEmCampo: number;
+  militaresRecursoBmServico: number;
+  militaresRecursoBmDisponiveis: number;
+  militaresRecursoBmEmCampo: number;
+  militaresEmViaturaServico: number;
+  militaresEmViaturaDisponiveis: number;
+  militaresEmViaturaEmCampo: number;
+  militaresIndisponiveisTotal: number;
+  militaresIndisponiveisRecursoBm: number;
+  militaresIndisponiveisEmViatura: number;
+  equipesMultiMilitares: EquipeMultiMilitarAudit[];
+  bmSobreposicaoServicoIndisp: number;
+  bmDuplicadosIndisp: number;
+  bmDuplicadosServico: number;
   disponiveisTotal: number;
   empenhadosTotal: number;
   indisponiveisTotal: number;

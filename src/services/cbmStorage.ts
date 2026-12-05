@@ -15,6 +15,7 @@ import {
   CodigoSituacaoAtendimento,
   CodigoSituacaoChamada,
   CodigoSituacaoEmpenho,
+  EquipeMultiMilitarAudit,
   FiltrosOperacionais,
   KpiOperacional,
   MotivoRecursoResumo,
@@ -1742,6 +1743,79 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
 
   const motivosIndispMap = new Map<string, MotivoRecursoResumo>();
   const motivosRestrMap = new Map<string, number>();
+  const militaresServicoMap = new Map<string, { sit: 'D' | 'E'; origem: 'BM' | 'VTR' }>();
+  const militaresIndispMap = new Map<string, 'BM' | 'VTR'>();
+  const equipesMultiMilitares: EquipeMultiMilitarAudit[] = [];
+  const bmIndispPorMotivo: {
+    chaveMotivo: string;
+    membros: { chavePessoa: string; codigoPessoa: string }[];
+  }[] = [];
+
+  let bmDuplicadosServico = 0;
+  let bmDuplicadosIndisp = 0;
+  let bmSobreposicaoServicoIndisp = 0;
+
+  const extrairMembrosMilitaresBm = (
+    r: RecursoCadAtivo
+  ): { chavePessoa: string; codigoPessoa: string }[] => {
+    const comps = r.componentes || [];
+    const compsMilitares = comps.filter((comp) => {
+      const codUp = String(comp.codigoPessoa || '').trim().toUpperCase();
+      return codUp ? codUp.startsWith('BM') : true;
+    });
+
+    if (compsMilitares.length > 0) {
+      return compsMilitares.map((comp, idx) => {
+        const codUp = String(comp.codigoPessoa || '').trim().toUpperCase();
+        const chavePessoa = comp.idPessoa
+          ? `id:${comp.idPessoa}`
+          : codUp
+          ? `cod:${codUp}`
+          : `rec:${r.id}:${idx}`;
+        return { chavePessoa, codigoPessoa: codUp || r.prefixo };
+      });
+    }
+
+    const qtdFallback = Math.max(1, r.componentesQtd || 0);
+    const out: { chavePessoa: string; codigoPessoa: string }[] = [];
+    for (let i = 0; i < qtdFallback; i++) {
+      out.push({
+        chavePessoa: `rec:${r.id}:${i}`,
+        codigoPessoa: r.prefixo,
+      });
+    }
+    return out;
+  };
+
+  const registrarMilitarServico = (
+    chavePessoa: string,
+    sit: 'D' | 'E',
+    origem: 'BM' | 'VTR'
+  ) => {
+    const atual = militaresServicoMap.get(chavePessoa);
+    if (!atual) {
+      militaresServicoMap.set(chavePessoa, { sit, origem });
+      return;
+    }
+    if (origem === 'BM') {
+      bmDuplicadosServico++;
+    }
+    militaresServicoMap.set(chavePessoa, {
+      sit: atual.sit === 'E' || sit === 'E' ? 'E' : 'D',
+      origem: atual.origem === 'VTR' || origem === 'VTR' ? 'VTR' : 'BM',
+    });
+  };
+
+  const registrarMilitarIndisp = (chavePessoa: string, origem: 'BM' | 'VTR') => {
+    const atual = militaresIndispMap.get(chavePessoa);
+    if (!atual) {
+      militaresIndispMap.set(chavePessoa, origem);
+    } else if (atual === 'VTR' && origem === 'BM') {
+      militaresIndispMap.set(chavePessoa, 'BM');
+    } else if (atual === 'BM' && origem === 'BM') {
+      bmDuplicadosIndisp++;
+    }
+  };
 
   for (const r of recursos) {
     const sit = r.codigoSituacaoRecurso;
@@ -1759,6 +1833,67 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
       if (sit === 'E') brigadistasEmCampo++;
       else if (sit === 'I') brigadistasIndisponiveis++;
       else brigadistasDisponiveis++;
+    }
+
+    let membrosBmRecurso: { chavePessoa: string; codigoPessoa: string }[] = [];
+    if (cat === 'BM') {
+      membrosBmRecurso = extrairMembrosMilitaresBm(r);
+      if (membrosBmRecurso.length !== 1) {
+        const descMotivoAudit =
+          sit === 'I'
+            ? r.motivoIndisponibilidadeDescricao ||
+              obterDescricaoMotivoIndisponibilidade(
+                normalizarCodigoMotivoIndisponibilidade(r.idMotivoIndisponibilidadeRecurso) ||
+                  r.idMotivoIndisponibilidadeRecurso ||
+                  ''
+              ) ||
+              undefined
+            : undefined;
+        equipesMultiMilitares.push({
+          id: r.id,
+          prefixo: r.prefixo,
+          unidade:
+            r.nomeUnidade || r.subunidade || r.bbm || r.ciaInd || r.cob || 'Sem unidade',
+          situacao: sit === 'E' ? 'E' : sit === 'I' ? 'I' : 'D',
+          qtdMilitares: membrosBmRecurso.length,
+          diferencaRegistros: membrosBmRecurso.length - 1,
+          motivoIndisponibilidade: descMotivoAudit,
+          codigosMilitares: membrosBmRecurso.map((m) => m.codigoPessoa).filter(Boolean),
+        });
+      }
+    }
+
+    // Militares de serviço (D/E) e indisponíveis (I): recursos BM e integrantes BM de viaturas
+    if (sit === 'D' || sit === 'E') {
+      if (cat === 'VTR') {
+        for (const comp of r.componentes || []) {
+          const codUp = String(comp.codigoPessoa || '').trim().toUpperCase();
+          if (!codUp.startsWith('BM')) continue;
+          const chavePessoa = comp.idPessoa
+            ? `id:${comp.idPessoa}`
+            : `cod:${codUp}`;
+          registrarMilitarServico(chavePessoa, sit, 'VTR');
+        }
+      } else if (cat === 'BM') {
+        for (const m of membrosBmRecurso) {
+          registrarMilitarServico(m.chavePessoa, sit, 'BM');
+        }
+      }
+    } else if (sit === 'I') {
+      if (cat === 'VTR') {
+        for (const comp of r.componentes || []) {
+          const codUp = String(comp.codigoPessoa || '').trim().toUpperCase();
+          if (!codUp.startsWith('BM')) continue;
+          const chavePessoa = comp.idPessoa
+            ? `id:${comp.idPessoa}`
+            : `cod:${codUp}`;
+          registrarMilitarIndisp(chavePessoa, 'VTR');
+        }
+      } else if (cat === 'BM') {
+        for (const m of membrosBmRecurso) {
+          registrarMilitarIndisp(m.chavePessoa, 'BM');
+        }
+      }
     }
 
     if (r.idMotivoRestricaoEmpenho) {
@@ -1798,6 +1933,7 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
         viaturas: 0,
         efetivo: 0,
         bm: 0,
+        bmMilitares: 0,
         brigadistas: 0,
       };
       if (cod !== 'SEM_MOTIVO' && !atual.codigo.split(', ').includes(cod)) {
@@ -1808,13 +1944,77 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
         atual.viaturas++;
       } else {
         atual.efetivo++;
-        if (cat === 'BM') atual.bm++;
-        else atual.brigadistas++;
+        if (cat === 'BM') {
+          atual.bm++;
+          bmIndispPorMotivo.push({ chaveMotivo: chave, membros: membrosBmRecurso });
+        } else {
+          atual.brigadistas++;
+        }
       }
       motivosIndispMap.set(chave, atual);
     }
   }
 
+  let militaresEmServicoDisponiveis = 0;
+  let militaresEmServicoEmCampo = 0;
+  let militaresRecursoBmServico = 0;
+  let militaresRecursoBmDisponiveis = 0;
+  let militaresRecursoBmEmCampo = 0;
+  let militaresEmViaturaServico = 0;
+  let militaresEmViaturaDisponiveis = 0;
+  let militaresEmViaturaEmCampo = 0;
+
+  for (const item of militaresServicoMap.values()) {
+    if (item.sit === 'E') militaresEmServicoEmCampo++;
+    else militaresEmServicoDisponiveis++;
+
+    if (item.origem === 'VTR') {
+      militaresEmViaturaServico++;
+      if (item.sit === 'E') militaresEmViaturaEmCampo++;
+      else militaresEmViaturaDisponiveis++;
+    } else {
+      militaresRecursoBmServico++;
+      if (item.sit === 'E') militaresRecursoBmEmCampo++;
+      else militaresRecursoBmDisponiveis++;
+    }
+  }
+
+  let militaresIndisponiveisTotal = 0;
+  let militaresIndisponiveisRecursoBm = 0;
+  let militaresIndisponiveisEmViatura = 0;
+
+  for (const [chavePessoa, origem] of militaresIndispMap.entries()) {
+    // Caso o militar já esteja escalado como D ou E em outro registro, não conta como indisponível
+    if (militaresServicoMap.has(chavePessoa)) {
+      if (origem === 'BM') bmSobreposicaoServicoIndisp++;
+      continue;
+    }
+    militaresIndisponiveisTotal++;
+    if (origem === 'VTR') militaresIndisponiveisEmViatura++;
+    else militaresIndisponiveisRecursoBm++;
+  }
+
+  // Atribui cada militar indisponível BM (já deduplicado e sem sobreposição D/E) ao motivo correspondente
+  const bmIndispMotivoAtribuidoSet = new Set<string>();
+  for (const item of bmIndispPorMotivo) {
+    const motivoEntry = motivosIndispMap.get(item.chaveMotivo);
+    if (!motivoEntry) continue;
+    for (const m of item.membros) {
+      if (militaresServicoMap.has(m.chavePessoa)) continue;
+      if (bmIndispMotivoAtribuidoSet.has(m.chavePessoa)) continue;
+      bmIndispMotivoAtribuidoSet.add(m.chavePessoa);
+      motivoEntry.bmMilitares++;
+    }
+  }
+
+  const ordemSituacaoAudit: Record<'I' | 'E' | 'D', number> = { I: 0, E: 1, D: 2 };
+  equipesMultiMilitares.sort((a, b) => {
+    const ordDiff = ordemSituacaoAudit[a.situacao] - ordemSituacaoAudit[b.situacao];
+    if (ordDiff !== 0) return ordDiff;
+    return b.qtdMilitares - a.qtdMilitares;
+  });
+
+  const militaresEmServicoTotal = militaresServicoMap.size;
   const viaturasTotal = viaturasEmCampo + viaturasDisponiveis + viaturasIndisponiveis;
   const bmTotal = bmEmCampo + bmDisponiveis + bmIndisponiveis;
   const brigadistasTotal = brigadistasEmCampo + brigadistasDisponiveis + brigadistasIndisponiveis;
@@ -1841,6 +2041,22 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
     efetivoEmCampo,
     efetivoDisponivel,
     efetivoIndisponivel,
+    militaresEmServicoTotal,
+    militaresEmServicoDisponiveis,
+    militaresEmServicoEmCampo,
+    militaresRecursoBmServico,
+    militaresRecursoBmDisponiveis,
+    militaresRecursoBmEmCampo,
+    militaresEmViaturaServico,
+    militaresEmViaturaDisponiveis,
+    militaresEmViaturaEmCampo,
+    militaresIndisponiveisTotal,
+    militaresIndisponiveisRecursoBm,
+    militaresIndisponiveisEmViatura,
+    equipesMultiMilitares,
+    bmSobreposicaoServicoIndisp,
+    bmDuplicadosIndisp,
+    bmDuplicadosServico,
     disponiveisTotal: viaturasDisponiveis + efetivoDisponivel,
     empenhadosTotal: viaturasEmCampo + efetivoEmCampo,
     indisponiveisTotal: viaturasIndisponiveis + efetivoIndisponivel,
