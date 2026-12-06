@@ -7,6 +7,7 @@ import {
   exportarRecursosParaCSV,
   FormatoCsvExportacao,
 } from '../services/csvExport';
+import { carregarPlanilhaFrotaDrive } from '../services/frotaSheetService';
 import {
   FileSpreadsheet,
   MapPin,
@@ -107,16 +108,18 @@ export const CallsTable: React.FC<CallsTableProps> = ({
     setCsvMenuAberto(false);
   };
 
-  const handleExportRecursosCSV = (somenteEmpenhadosChamadas = false) => {
+  const handleExportRecursosCSV = async (somenteEmpenhadosChamadas = false) => {
+    setCsvMenuAberto(false);
+    const indiceFrota = await carregarPlanilhaFrotaDrive();
     const dataHoraStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const lista = somenteEmpenhadosChamadas ? recursosEmpenhados : recursos;
     const sufixo = somenteEmpenhadosChamadas ? '_empenhados_chamadas' : '_base';
     exportarRecursosParaCSV(
       lista,
       chamadasTodas || chamadas,
-      `cbmmg_cad_recursos${sufixo}_${dataHoraStr}.csv`
+      `cbmmg_cad_recursos${sufixo}_${dataHoraStr}.csv`,
+      indiceFrota
     );
-    setCsvMenuAberto(false);
   };
 
   const renderPrioridadeBadge = (prioridade: string) => {

@@ -360,7 +360,7 @@ Recursos CBMMG: ${chamada.recursos.map((r) => r.prefixo).join(', ') || 'Nenhum'}
                         </div>
                         <div className="text-[11px] text-slate-700 dark:text-slate-300 font-medium">
                           {isBm
-                            ? 'Bombeiro militar a pé / sem viatura'
+                            ? 'BM a pé / sem viatura'
                             : isBrig
                             ? r.tipo || 'Brigadista / Equipe / Posto'
                             : isInd

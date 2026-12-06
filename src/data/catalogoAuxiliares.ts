@@ -190,6 +190,19 @@ export const MOTIVOS_INDISPONIBILIDADE_RECURSO: Record<string, string> = {
   '171': 'FALTA DE MACA',
 };
 
+// Catálogo oficial de motivos de restrição de empenho de recursos (restri__o_5b014b93.csv)
+export const MOTIVOS_RESTRICAO_EMPENHO: Record<string, string> = {
+  '481': 'FALTA DE EFETIVO',
+  '482': 'FALTA DE MOTORISTA',
+  '483': 'PANE ELETRICA',
+  '484': 'PANE MECANICA',
+  '485': 'ORDEM DA COORDENACAO',
+  '486': 'ORDEM DO CBU',
+  '487': 'RESTRICAO DE TRAFEGO NOTURNO',
+  '488': 'RESTRICAO DE EMPREGO SOB CHUVA',
+  '489': 'OUTRAS RESTRICOES',
+};
+
 export function normalizarCodigoMotivoIndisponibilidade(
   codigo?: string | number | null
 ): string | undefined {
@@ -206,19 +219,24 @@ export function obterDescricaoMotivoIndisponibilidade(
   return MOTIVOS_INDISPONIBILIDADE_RECURSO[cod];
 }
 
-const SIGLAS_MOTIVOS = new Set(['VTR', 'QCL']);
-const PREPOSICOES_MOTIVOS = new Set(['DE', 'DO', 'DA', 'EM', 'AO', 'E']);
+export function normalizarCodigoMotivoRestricao(
+  codigo?: string | number | null
+): string | undefined {
+  return normalizarCodigoMotivoIndisponibilidade(codigo);
+}
 
-export function formatarDescricaoMotivoIndisponibilidade(
-  codigo?: string | number | null,
-  descricaoDireta?: string
-): string {
-  const desc = descricaoDireta || obterDescricaoMotivoIndisponibilidade(codigo);
-  if (!desc) {
-    const cod = normalizarCodigoMotivoIndisponibilidade(codigo);
-    return cod ? `Motivo #${cod}` : 'Indisponível';
-  }
+export function obterDescricaoMotivoRestricao(
+  codigo?: string | number | null
+): string | undefined {
+  const cod = normalizarCodigoMotivoRestricao(codigo);
+  if (!cod) return undefined;
+  return MOTIVOS_RESTRICAO_EMPENHO[cod];
+}
 
+const SIGLAS_MOTIVOS = new Set(['VTR', 'QCL', 'CBU']);
+const PREPOSICOES_MOTIVOS = new Set(['DE', 'DO', 'DA', 'EM', 'AO', 'E', 'SOB']);
+
+function formatarTextoCatalogoMotivo(desc: string): string {
   return desc
     .trim()
     .split(/\s+/)
@@ -230,6 +248,32 @@ export function formatarDescricaoMotivoIndisponibilidade(
       return up.charAt(0) + up.slice(1).toLowerCase();
     })
     .join(' ');
+}
+
+export function formatarDescricaoMotivoIndisponibilidade(
+  codigo?: string | number | null,
+  descricaoDireta?: string
+): string {
+  const desc = descricaoDireta || obterDescricaoMotivoIndisponibilidade(codigo);
+  if (!desc) {
+    const cod = normalizarCodigoMotivoIndisponibilidade(codigo);
+    return cod ? `Motivo #${cod}` : 'Indisponível';
+  }
+
+  return formatarTextoCatalogoMotivo(desc);
+}
+
+export function formatarDescricaoMotivoRestricao(
+  codigo?: string | number | null,
+  descricaoDireta?: string
+): string {
+  const desc = descricaoDireta || obterDescricaoMotivoRestricao(codigo);
+  if (!desc) {
+    const cod = normalizarCodigoMotivoRestricao(codigo);
+    return cod ? `Restrição #${cod}` : '';
+  }
+
+  return formatarTextoCatalogoMotivo(desc);
 }
 
 export const CORES_SITUACAO_ATENDIMENTO: Record<string, { bg: string; text: string; hex: string }> = {

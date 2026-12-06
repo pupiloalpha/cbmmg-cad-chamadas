@@ -256,6 +256,7 @@ export interface RecursoCadAtivo {
   idMotivoIndisponibilidadeRecurso?: string;
   motivoIndisponibilidadeDescricao?: string;
   idMotivoRestricaoEmpenho?: string;
+  motivoRestricaoDescricao?: string;
   dataHoraAtivacao?: string;
   dataHoraExpiracao?: string;
   versaoLogica?: string;
@@ -276,6 +277,22 @@ export interface MotivoRecursoResumo {
   bm: number;
   bmMilitares: number;
   brigadistas: number;
+  isFaltaEfetivo?: boolean;
+}
+
+export interface MotivoRestricaoResumo {
+  codigo: string;
+  descricao: string;
+  total: number;
+  viaturas: number;
+  viaturasAtivas: number;
+  efetivo: number;
+  efetivoAtivo: number;
+  bm: number;
+  brigadistas: number;
+  disponiveis: number;
+  empenhados: number;
+  indisponiveis: number;
 }
 
 export interface EquipeMultiMilitarAudit {
@@ -295,6 +312,8 @@ export interface ResumoRecursosBase {
   viaturasEmCampo: number;
   viaturasDisponiveis: number;
   viaturasIndisponiveis: number;
+  viaturasRestricaoFaltaEfetivo: number;
+  viaturasIndisponiveisSemEfetivo: number;
   bmTotal: number;
   bmEmCampo: number;
   bmDisponiveis: number;
@@ -328,7 +347,9 @@ export interface ResumoRecursosBase {
   indisponiveisTotal: number;
   comRestricaoTotal: number;
   viaturasComRestricao: number;
+  viaturasAtivasComRestricao: number;
   efetivoComRestricao: number;
+  efetivoAtivoComRestricao: number;
   disponiveisComRestricao: number;
   indisponiveisComRestricao: number;
   empenhadosComRestricao: number;
@@ -336,6 +357,6 @@ export interface ResumoRecursosBase {
   viaturasComExpiracao: number;
   efetivoComExpiracao: number;
   motivosIndisponibilidade: MotivoRecursoResumo[];
-  motivosRestricao: { codigo: string; total: number }[];
+  motivosRestricao: MotivoRestricaoResumo[];
 }
 

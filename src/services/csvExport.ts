@@ -1,17 +1,25 @@
 import {
   DICIONARIO_SIGLAS,
   formatarDescricaoMotivoIndisponibilidade,
+  formatarDescricaoMotivoRestricao,
   normalizarCodigoMotivoIndisponibilidade,
+  normalizarCodigoMotivoRestricao,
   obterDescricaoSituacaoAtendimento,
   obterDescricaoSubclasseViatura,
 } from '../data/catalogoAuxiliares';
 import { ChamadaAtiva, RecursoCadAtivo, RecursoEmpenhoBase } from '../types/cbm';
 import {
+  calcularResumoRecursosBase,
   classificarCategoriaRecursoEmpenho,
   formatarNumeroChamadaCad,
   obterReferenciaTemporalChamadas,
   parseDataCadParaIso,
 } from './cbmStorage';
+import {
+  cruzarViaturaComPlanilhaFrota,
+  IndicePlanilhaFrota,
+  isViaturaFaltaDeEfetivo,
+} from './frotaSheetService';
 
 export type FormatoCsvExportacao = 'cad' | 'completo';
 
@@ -250,7 +258,8 @@ function formatarSituacaoRecurso(sit: RecursoCadAtivo['codigoSituacaoRecurso']):
 export function exportarRecursosParaCSV(
   recursos: RecursoCadAtivo[],
   chamadas: ChamadaAtiva[] = [],
-  nomeArquivo = 'cbmmg_cad_recursos.csv'
+  nomeArquivo = 'cbmmg_cad_recursos.csv',
+  indicePlanilhaFrota?: IndicePlanilhaFrota | null
 ): boolean {
   if (!recursos || recursos.length === 0) {
     return false;
@@ -300,9 +309,11 @@ export function exportarRecursosParaCSV(
     'ID Unidade Serviço',
     'Código Situação',
     'Situação Recurso',
+    'Situação Operacional Ajustada',
     'Código Indisponibilidade',
     'Motivo Indisponibilidade',
     'Código Restrição Empenho',
+    'Motivo Restrição Empenho',
     'Data/hora Ativação',
     'Tempo Ativado (min)',
     'Data/hora Expiração',
@@ -322,6 +333,22 @@ export function exportarRecursosParaCSV(
     'Município(s) da(s) Chamada(s)',
     'Local(is) da(s) Chamada(s)',
     'Situação(ões) da(s) Chamada(s)',
+    'Planilha Drive - Vínculo',
+    'Planilha Drive - Prefixo Oficial',
+    'Planilha Drive - Subclasse',
+    'Planilha Drive - Comando',
+    'Planilha Drive - Unidade',
+    'Planilha Drive - Situação',
+    'Planilha Drive - Motivo Baixa',
+    'Planilha Drive - Previsão Liberação',
+    'Planilha Drive - Dias Parada',
+    'Planilha Drive - Data Última Situação',
+    'Planilha Drive - Marca / Modelo',
+    'Planilha Drive - Ano Fabr.',
+    'Planilha Drive - Hodômetro',
+    'Planilha Drive - Situação SIAD',
+    'Planilha Drive - Proprietário',
+    'Auditoria CAD × Planilha Drive',
   ];
 
   const linhas = recursos.map((r) => {
@@ -438,7 +465,7 @@ export function exportarRecursosParaCSV(
           obterDescricaoSubclasseViatura(r.prefixoMeioMaterial) ||
           'Viatura Operacional'
         : r.categoriaRecurso === 'BM'
-        ? 'Bombeiro militar a pé / sem viatura'
+        ? 'BM a pé / sem viatura'
         : 'Brigadista / Equipe / Posto';
 
     const codIndisponibilidade =
@@ -453,6 +480,19 @@ export function exportarRecursosParaCSV(
               (codIndisponibilidade ? undefined : 'MOTIVO NAO INFORMADO')
           )
         : '';
+
+    const faltaEfetivo = isViaturaFaltaDeEfetivo(r);
+    const situacaoAjustada = faltaEfetivo
+      ? 'Restrição de Empenho (Falta de Efetivo)'
+      : formatarSituacaoRecurso(r.codigoSituacaoRecurso);
+
+    const cruzamento = cruzarViaturaComPlanilhaFrota(r, indicePlanilhaFrota);
+    const regDrive = cruzamento.registro;
+
+    const codRestricao = normalizarCodigoMotivoRestricao(r.idMotivoRestricaoEmpenho) || '';
+    const motivoRestricao = codRestricao
+      ? formatarDescricaoMotivoRestricao(codRestricao, r.motivoRestricaoDescricao)
+      : '';
 
     const colunas = [
       r.id,
@@ -471,9 +511,11 @@ export function exportarRecursosParaCSV(
       r.idUnidadeServico || '',
       r.codigoSituacaoRecurso,
       formatarSituacaoRecurso(r.codigoSituacaoRecurso),
+      situacaoAjustada,
       codIndisponibilidade,
       motivoIndisponibilidade,
-      r.idMotivoRestricaoEmpenho || '',
+      codRestricao,
+      motivoRestricao,
       formatarDataHoraCadCSV(r.dataHoraAtivacao),
       calcularMinutosDecorridos(r.dataHoraAtivacao, referenciaMs),
       formatarDataHoraCadCSV(r.dataHoraExpiracao),
@@ -493,12 +535,591 @@ export function exportarRecursosParaCSV(
       municipiosChamada.join(' | '),
       locaisChamada.join(' | '),
       situacoesChamada.join(' | '),
+      cruzamento.vinculoVia,
+      regDrive?.prefixoViatura || '',
+      regDrive?.subclasse || '',
+      regDrive?.comando || '',
+      regDrive?.unidadePrincipal || regDrive?.nomeUnidadeVeiculo || '',
+      regDrive?.situacao || '',
+      regDrive?.motivoBaixa || '',
+      regDrive?.previsaoLiberacao || '',
+      regDrive?.tempoParada || '',
+      regDrive?.dataUltimaSituacao || '',
+      regDrive?.marcaModelo || '',
+      regDrive?.anoFabricacao || '',
+      regDrive?.hodometro || '',
+      regDrive?.situacaoSiad || '',
+      regDrive?.proprietario || '',
+      cruzamento.auditoriaStatus,
     ];
 
     return colunas.map(escapeCSVSemicolon).join(';');
   });
 
   const csvContent = '\uFEFF' + [cabecalhos.join(';'), ...linhas].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', nomeArquivo);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  return true;
+}
+
+export function exportarEfetivoParaCSV(
+  recursos: RecursoCadAtivo[],
+  chamadas: ChamadaAtiva[] = [],
+  nomeArquivo = 'cbmmg_cad_efetivo.csv'
+): boolean {
+  if (!recursos || recursos.length === 0) {
+    return false;
+  }
+
+  const referenciaMs = obterReferenciaTemporalChamadas(chamadas);
+
+  const mapaChamadasPorId = new Map<string, ChamadaAtiva>();
+  const mapaEmpenhosPorRecursoId = new Map<
+    string,
+    { chamada: ChamadaAtiva; sit?: string; dataInicio?: string }[]
+  >();
+  const mapaEmpenhosPorPrefixo = new Map<
+    string,
+    { chamada: ChamadaAtiva; sit?: string; dataInicio?: string }[]
+  >();
+
+  for (const ch of chamadas) {
+    mapaChamadasPorId.set(String(ch.idChamada), ch);
+    for (const emp of ch.recursos || []) {
+      const sit = (
+        emp.codigoSituacaoEmpenhoRecurso ||
+        emp.codigoSituacaoRecurso ||
+        ''
+      ).toUpperCase();
+      if (sit === 'TR') continue;
+      const item = { chamada: ch, sit, dataInicio: emp.dataHoraAtivacao };
+      if (emp.idRecurso !== undefined && emp.idRecurso !== null) {
+        const key = String(emp.idRecurso);
+        if (!mapaEmpenhosPorRecursoId.has(key)) mapaEmpenhosPorRecursoId.set(key, []);
+        mapaEmpenhosPorRecursoId.get(key)!.push(item);
+      }
+      if (emp.prefixo && !emp.indeterminado) {
+        const pKey = emp.prefixo.trim().toUpperCase();
+        if (!pKey.startsWith('REC-')) {
+          if (!mapaEmpenhosPorPrefixo.has(pKey)) mapaEmpenhosPorPrefixo.set(pKey, []);
+          mapaEmpenhosPorPrefixo.get(pKey)!.push(item);
+        }
+      }
+    }
+  }
+
+  // Detecta BMs ativos em D/E para conciliação de sobreposição e deduplicação idêntica ao cálculo do painel
+  const bmsEmServicoMap = new Map<string, string>();
+  for (const r of recursos) {
+    if (r.codigoSituacaoRecurso !== 'D' && r.codigoSituacaoRecurso !== 'E') continue;
+    if (r.categoriaRecurso !== 'VTR' && r.categoriaRecurso !== 'BM') continue;
+    for (const c of r.componentes || []) {
+      const codUp = String(c.codigoPessoa || '').trim().toUpperCase();
+      if (r.categoriaRecurso === 'VTR' && !codUp.startsWith('BM')) continue;
+      if (r.categoriaRecurso === 'BM' && codUp && !codUp.startsWith('BM')) continue;
+      const chave = c.idPessoa ? `id:${c.idPessoa}` : codUp ? `cod:${codUp}` : '';
+      if (chave && !bmsEmServicoMap.has(chave)) {
+        bmsEmServicoMap.set(chave, `${r.prefixo} (${r.codigoSituacaoRecurso})`);
+      }
+    }
+  }
+
+  const contadosServicoMap = new Map<string, string>();
+  const contadosIndispMap = new Map<string, string>();
+
+  const cabecalhos = [
+    'Grupo Efetivo',
+    'Vínculo / Origem',
+    'Código Pessoa (BM / CPF)',
+    'Nome',
+    'ID Pessoa',
+    'Função na Guarnição',
+    'Código Situação',
+    'Situação Recurso',
+    'Em Serviço (D+E)',
+    'ID Recurso CAD',
+    'Prefixo Recurso / Viatura',
+    'Complemento',
+    'Detalhe Recurso / Subclasse Viatura',
+    'Qtd. Integrantes no Recurso',
+    'COB / Comando',
+    'BBM / Unidade',
+    'Cia Ind / Subunidade',
+    'Unidade de Serviço',
+    'ID Unidade Serviço',
+    'Código Indisponibilidade',
+    'Motivo Indisponibilidade',
+    'Código Restrição Empenho',
+    'Motivo Restrição Empenho',
+    'Data/hora Ativação',
+    'Tempo Ativado (min)',
+    'Data/hora Expiração',
+    'Situação Empenho',
+    'Data/hora Início Empenho',
+    'Tempo de Empenho (min)',
+    'Destino Empenho',
+    'ID(s) Chamada(s)',
+    'Nº(s) Chamada(s) CAD',
+    'Natureza(s) da(s) Chamada(s)',
+    'Município(s) da(s) Chamada(s)',
+    'Local(is) da(s) Chamada(s)',
+    'Auditoria BM - Tipo / Equipe',
+    'Auditoria BM - Dif. Equipe (+BM vs Reg.)',
+    'Auditoria BM - Contagem Única BM',
+    'Auditoria BM - Status Conciliação',
+    'Observação Auditoria',
+  ];
+
+  const linhas: string[] = [];
+
+  for (const r of recursos) {
+    const cat = r.categoriaRecurso;
+    const sit = r.codigoSituacaoRecurso;
+    const comps = r.componentes || [];
+
+    interface MembroExport {
+      grupoEfetivo: string;
+      vinculoOrigem: string;
+      codigoPessoa: string;
+      nomePessoa: string;
+      idPessoa: string;
+      funcao: string;
+      qtdIntegrantes: number;
+      detalheRecurso: string;
+      auditTipoEquipe: string;
+      auditDifEquipe: string;
+      auditContagemUnica: string;
+      auditStatusConciliacao: string;
+      obsAuditoria: string;
+    }
+
+    const avaliarConciliacaoBm = (
+      chavePessoa: string,
+      isBmContabilizavel: boolean
+    ): { contagemUnica: string; status: string; obsExtra?: string } => {
+      if (!isBmContabilizavel) {
+        return {
+          contagemUnica: '0',
+          status:
+            cat === 'BRIG'
+              ? 'Brigadista / Apoio (fora da contagem BM)'
+              : 'Integrante não-BM em VTR (não contabilizado como BM)',
+        };
+      }
+
+      if (sit === 'D' || sit === 'E') {
+        const regAnterior = contadosServicoMap.get(chavePessoa);
+        if (!regAnterior) {
+          contadosServicoMap.set(chavePessoa, `${r.prefixo} (${sit})`);
+          return {
+            contagemUnica: '1',
+            status: 'Contabilizado Em Serviço (D+E)',
+          };
+        }
+        return {
+          contagemUnica: '0',
+          status: 'Duplicado em Serviço (D+E)',
+          obsExtra: `BM já contabilizado em ${regAnterior}`,
+        };
+      }
+
+      // Situação I (Indisponível)
+      const ativoEm = bmsEmServicoMap.get(chavePessoa);
+      if (ativoEm) {
+        return {
+          contagemUnica: '0',
+          status: 'Sobreposto (ativo D/E — excluído de Indisp.)',
+          obsExtra: `BM também ativo em ${ativoEm}`,
+        };
+      }
+
+      const indispAnterior = contadosIndispMap.get(chavePessoa);
+      if (!indispAnterior) {
+        contadosIndispMap.set(chavePessoa, `${r.prefixo} (I)`);
+        return {
+          contagemUnica: '1',
+          status: 'Contabilizado Indisponível (I)',
+        };
+      }
+
+      return {
+        contagemUnica: '0',
+        status: 'Duplicado em Indisponível (I)',
+        obsExtra: `BM já contabilizado como indisponível em ${indispAnterior}`,
+      };
+    };
+
+    const membros: MembroExport[] = [];
+
+    if (cat === 'VTR') {
+      const subclasseVtr =
+        obterDescricaoSubclasseViatura(r.prefixo) ||
+        obterDescricaoSubclasseViatura(r.prefixoMeioMaterial) ||
+        'Viatura Operacional';
+      for (let i = 0; i < comps.length; i++) {
+        const c = comps[i];
+        const codUp = String(c.codigoPessoa || '').trim().toUpperCase();
+        const isBm = codUp.startsWith('BM');
+        const chavePessoa = c.idPessoa
+          ? `id:${c.idPessoa}`
+          : codUp
+          ? `cod:${codUp}`
+          : `rec:${r.id}:${i}`;
+        const conc = avaliarConciliacaoBm(chavePessoa, isBm);
+        const obsParts: string[] = [];
+        if (!isBm) {
+          obsParts.push('CPF civil/externo lançado como componente em VTR (não contabilizado como BM)');
+        }
+        if (conc.obsExtra) obsParts.push(conc.obsExtra);
+
+        membros.push({
+          grupoEfetivo: isBm ? 'BM em Viatura' : 'Apoio / Civil em VTR',
+          vinculoOrigem: isBm ? 'Guarnição de Viatura (VTR)' : 'Integrante não-BM em Viatura',
+          codigoPessoa: c.codigoPessoa || '',
+          nomePessoa: c.nomePessoa || r.nomesComponentes?.[i] || '',
+          idPessoa: c.idPessoa || '',
+          funcao: c.idFuncaoComponenteRecurso || '',
+          qtdIntegrantes: comps.length,
+          detalheRecurso: subclasseVtr,
+          auditTipoEquipe: isBm ? 'Guarnição de Viatura (VTR)' : 'Apoio / Civil em VTR',
+          auditDifEquipe: '0',
+          auditContagemUnica: conc.contagemUnica,
+          auditStatusConciliacao: conc.status,
+          obsAuditoria: obsParts.join(' | '),
+        });
+      }
+    } else if (cat === 'BM') {
+      const compsMil = comps.filter((c) => {
+        const codUp = String(c.codigoPessoa || '').trim().toUpperCase();
+        return codUp ? codUp.startsWith('BM') : true;
+      });
+      const qtdTotal = compsMil.length > 0 ? compsMil.length : Math.max(1, r.componentesQtd || 0);
+      const isEquipe = qtdTotal > 1 || /^EQUIPE/i.test(r.prefixo.trim());
+      const difRegistro = qtdTotal - 1;
+      const grupo = isEquipe ? 'BM em Equipe' : 'BM como Recurso';
+      const vinculo = isEquipe
+        ? `Equipe BM (${qtdTotal} integrantes)`
+        : 'Recurso BM Individual';
+      const detalhe = isEquipe
+        ? `Equipe BM no CAD com ${qtdTotal} BMs (${r.prefixo})`
+        : 'BM lançado diretamente como recurso';
+      const auditTipoEquipe =
+        qtdTotal !== 1
+          ? `Equipe Multi-BM (${qtdTotal} integr. / 1 reg. CAD)`
+          : 'Recurso BM Individual (1 integr. / 1 reg. CAD)';
+
+      if (compsMil.length > 0) {
+        compsMil.forEach((c, idx) => {
+          const codUp = String(c.codigoPessoa || '').trim().toUpperCase();
+          const chavePessoa = c.idPessoa
+            ? `id:${c.idPessoa}`
+            : codUp
+            ? `cod:${codUp}`
+            : `rec:${r.id}:${idx}`;
+          const conc = avaliarConciliacaoBm(chavePessoa, true);
+          const obsParts: string[] = [];
+          if (isEquipe) {
+            obsParts.push(
+              `Integrante ${idx + 1}/${compsMil.length} da equipe ${r.prefixo} (+${difRegistro} BM vs 1 reg. CAD)`
+            );
+          }
+          if (conc.obsExtra) obsParts.push(conc.obsExtra);
+
+          membros.push({
+            grupoEfetivo: grupo,
+            vinculoOrigem: vinculo,
+            codigoPessoa: c.codigoPessoa || r.prefixo,
+            nomePessoa: c.nomePessoa || r.nomesComponentes?.[idx] || '',
+            idPessoa: c.idPessoa || '',
+            funcao: c.idFuncaoComponenteRecurso || '',
+            qtdIntegrantes: compsMil.length,
+            detalheRecurso: detalhe,
+            auditTipoEquipe,
+            auditDifEquipe: idx === 0 && difRegistro !== 0 ? `+${difRegistro}` : '0',
+            auditContagemUnica: conc.contagemUnica,
+            auditStatusConciliacao: conc.status,
+            obsAuditoria: obsParts.join(' | '),
+          });
+        });
+      } else {
+        for (let i = 0; i < qtdTotal; i++) {
+          const chavePessoa = `rec:${r.id}:${i}`;
+          const conc = avaliarConciliacaoBm(chavePessoa, true);
+          membros.push({
+            grupoEfetivo: grupo,
+            vinculoOrigem: vinculo,
+            codigoPessoa: r.prefixo,
+            nomePessoa: r.nomesComponentes?.[i] || '',
+            idPessoa: '',
+            funcao: '',
+            qtdIntegrantes: qtdTotal,
+            detalheRecurso: detalhe,
+            auditTipoEquipe,
+            auditDifEquipe: i === 0 && difRegistro !== 0 ? `+${difRegistro}` : '0',
+            auditContagemUnica: conc.contagemUnica,
+            auditStatusConciliacao: conc.status,
+            obsAuditoria: ['Sem lista detalhada de componentes na API', conc.obsExtra]
+              .filter(Boolean)
+              .join(' | '),
+          });
+        }
+      }
+    } else {
+      // BRIG (Brigadistas)
+      if (comps.length > 0) {
+        comps.forEach((c, idx) => {
+          membros.push({
+            grupoEfetivo: 'Brigadista',
+            vinculoOrigem: 'Brigadista / Apoio (BRIG)',
+            codigoPessoa: c.codigoPessoa || r.prefixo,
+            nomePessoa: c.nomePessoa || r.nomesComponentes?.[idx] || '',
+            idPessoa: c.idPessoa || '',
+            funcao: c.idFuncaoComponenteRecurso || '',
+            qtdIntegrantes: comps.length,
+            detalheRecurso:
+              comps.length > 1
+                ? `Equipe/Posto Brigadista (${comps.length} integrantes)`
+                : 'Brigadista / Apoio',
+            auditTipoEquipe: 'Brigadista / Apoio (BRIG)',
+            auditDifEquipe: '0',
+            auditContagemUnica: '0',
+            auditStatusConciliacao: 'Brigadista / Apoio (fora da contagem BM)',
+            obsAuditoria: '',
+          });
+        });
+      } else {
+        membros.push({
+          grupoEfetivo: 'Brigadista',
+          vinculoOrigem: 'Brigadista / Apoio (BRIG)',
+          codigoPessoa: r.prefixo,
+          nomePessoa: (r.nomesComponentes || []).join(' | '),
+          idPessoa: '',
+          funcao: '',
+          qtdIntegrantes: Math.max(1, r.componentesQtd || 1),
+          detalheRecurso: 'Brigadista / Apoio',
+          auditTipoEquipe: 'Brigadista / Apoio (BRIG)',
+          auditDifEquipe: '0',
+          auditContagemUnica: '0',
+          auditStatusConciliacao: 'Brigadista / Apoio (fora da contagem BM)',
+          obsAuditoria: '',
+        });
+      }
+    }
+
+    if (membros.length === 0) continue;
+
+    // Resolve empenhos ativos (sem TR) do recurso pai
+    let empenhos: RecursoEmpenhoBase[] = (r.empenhosNaoEncerrados || []).filter(
+      (e) => (e.codigoSituacaoEmpenhoRecurso || '').toUpperCase() !== 'TR'
+    );
+    if (
+      empenhos.length === 0 &&
+      (r.idChamadaEmpenho || r.empenhoSituacao) &&
+      (r.empenhoSituacao || '').toUpperCase() !== 'TR'
+    ) {
+      empenhos = [
+        {
+          idChamada: r.idChamadaEmpenho || '',
+          codigoSituacaoEmpenhoRecurso: r.empenhoSituacao,
+        },
+      ];
+    }
+    if (empenhos.length === 0) {
+      const prefUp = r.prefixo.trim().toUpperCase();
+      const prefMatUp = (r.prefixoMeioMaterial || '').trim().toUpperCase();
+      const viaChamadas =
+        mapaEmpenhosPorRecursoId.get(String(r.id)) ||
+        (!prefUp.startsWith('REC-') ? mapaEmpenhosPorPrefixo.get(prefUp) : undefined) ||
+        (prefMatUp ? mapaEmpenhosPorPrefixo.get(prefMatUp) : undefined) ||
+        [];
+      if (viaChamadas.length > 0) {
+        empenhos = viaChamadas.map((vc) => ({
+          idChamada: String(vc.chamada.idChamada),
+          codigoSituacaoEmpenhoRecurso: vc.sit,
+          dataHoraInicio: vc.dataInicio,
+        }));
+      }
+    }
+
+    const situacoesEmp = empenhos
+      .map((e) => {
+        if (!e.codigoSituacaoEmpenhoRecurso) return '';
+        const sig = e.codigoSituacaoEmpenhoRecurso.toUpperCase();
+        const desc =
+          DICIONARIO_SIGLAS.empenho_situacao[sig as keyof typeof DICIONARIO_SIGLAS.empenho_situacao];
+        return desc ? `${sig} - ${desc}` : sig;
+      })
+      .filter(Boolean)
+      .join(' | ');
+
+    const datasInicioEmp = empenhos
+      .map((e) => formatarDataHoraCadCSV(e.dataHoraInicio))
+      .filter(Boolean)
+      .join(' | ');
+
+    const temposEmp = empenhos
+      .map((e) => calcularMinutosDecorridos(e.dataHoraInicio, referenciaMs))
+      .filter(Boolean)
+      .join(' | ');
+
+    const destinosEmp = empenhos
+      .map((e) => e.descricaoLocalDestinoRecurso || '')
+      .filter(Boolean)
+      .join(' | ');
+
+    const idsChamadasUnicos = Array.from(
+      new Set(empenhos.map((e) => e.idChamada).filter(Boolean))
+    );
+
+    const numsChamadaCad: string[] = [];
+    const naturezasChamada: string[] = [];
+    const municipiosChamada: string[] = [];
+    const locaisChamada: string[] = [];
+
+    for (const idCh of idsChamadasUnicos) {
+      const ch = mapaChamadasPorId.get(idCh);
+      if (ch) {
+        numsChamadaCad.push(
+          ch.numeroChamadaFormatado || formatarNumeroChamadaCad(ch.numeroOcorrencia)
+        );
+        const codNat = ch.codigoNaturezaRaw || ch.codigoNatureza || '';
+        naturezasChamada.push([codNat, ch.descricaoNatureza].filter(Boolean).join(' - '));
+        if (ch.endereco?.municipio) municipiosChamada.push(ch.endereco.municipio);
+        if (ch.endereco?.logradouro) locaisChamada.push(ch.endereco.logradouro);
+      } else {
+        numsChamadaCad.push(formatarNumeroChamadaCad(idCh));
+      }
+    }
+
+    const codIndisponibilidade =
+      sit === 'I'
+        ? normalizarCodigoMotivoIndisponibilidade(r.idMotivoIndisponibilidadeRecurso) || ''
+        : '';
+    const motivoIndisponibilidade =
+      sit === 'I'
+        ? formatarDescricaoMotivoIndisponibilidade(
+            codIndisponibilidade || undefined,
+            r.motivoIndisponibilidadeDescricao ||
+              (codIndisponibilidade ? undefined : 'MOTIVO NAO INFORMADO')
+          )
+        : '';
+
+    const codRestricao = normalizarCodigoMotivoRestricao(r.idMotivoRestricaoEmpenho) || '';
+    const motivoRestricao = codRestricao
+      ? formatarDescricaoMotivoRestricao(codRestricao, r.motivoRestricaoDescricao)
+      : '';
+
+    const dataAtiv = formatarDataHoraCadCSV(r.dataHoraAtivacao);
+    const tempoAtiv = calcularMinutosDecorridos(r.dataHoraAtivacao, referenciaMs);
+    const dataExp = formatarDataHoraCadCSV(r.dataHoraExpiracao);
+    const emServico = sit === 'D' || sit === 'E' ? 'Sim' : 'Não';
+
+    for (const m of membros) {
+      const colunas = [
+        m.grupoEfetivo,
+        m.vinculoOrigem,
+        m.codigoPessoa,
+        m.nomePessoa,
+        m.idPessoa,
+        m.funcao,
+        sit,
+        formatarSituacaoRecurso(sit),
+        emServico,
+        r.id,
+        r.prefixo,
+        r.complementoPrefixo || '',
+        m.detalheRecurso,
+        String(m.qtdIntegrantes),
+        r.cob || '',
+        r.bbm || '',
+        r.ciaInd || r.subunidade || '',
+        r.nomeUnidade || '',
+        r.idUnidadeServico || '',
+        codIndisponibilidade,
+        motivoIndisponibilidade,
+        codRestricao,
+        motivoRestricao,
+        dataAtiv,
+        tempoAtiv,
+        dataExp,
+        situacoesEmp,
+        datasInicioEmp,
+        temposEmp,
+        destinosEmp,
+        idsChamadasUnicos.join(' | '),
+        numsChamadaCad.join(' | '),
+        naturezasChamada.join(' | '),
+        municipiosChamada.join(' | '),
+        locaisChamada.join(' | '),
+        m.auditTipoEquipe,
+        m.auditDifEquipe,
+        m.auditContagemUnica,
+        m.auditStatusConciliacao,
+        m.obsAuditoria,
+      ];
+      linhas.push(colunas.map(escapeCSVSemicolon).join(';'));
+    }
+  }
+
+  if (linhas.length === 0) {
+    return false;
+  }
+
+  // Bloco final de conciliação (Auditoria BM: registros CAD BM × BMs individuais)
+  const resumoAudit = calcularResumoRecursosBase(recursos);
+  const regBmAtivos = resumoAudit.bmDisponiveis + resumoAudit.bmEmCampo;
+  const difEquipesIndisp = resumoAudit.equipesMultiMilitares
+    .filter((eq) => eq.situacao === 'I')
+    .reduce((acc, eq) => acc + eq.diferencaRegistros, 0);
+  const difEquipesServico = resumoAudit.equipesMultiMilitares
+    .filter((eq) => eq.situacao !== 'I')
+    .reduce((acc, eq) => acc + eq.diferencaRegistros, 0);
+
+  const criarLinhaResumoAudit = (grupo: string, item: string, resumo: string) => {
+    const arr = new Array(cabecalhos.length).fill('');
+    arr[0] = grupo;
+    arr[1] = item;
+    arr[2] = resumo;
+    return arr.map(escapeCSVSemicolon).join(';');
+  };
+
+  const blocoAuditoria: string[] = [
+    '',
+    criarLinhaResumoAudit(
+      'AUDITORIA BM - CONCILIAÇÃO GERAL',
+      'Resumo Registros × BMs Individuais',
+      `Em Serviço (D+E): ${regBmAtivos} reg. BM -> ${resumoAudit.militaresRecursoBmServico} BM (+ ${resumoAudit.militaresEmViaturaServico} em VTR = ${resumoAudit.militaresEmServicoTotal} BM) | Indisponíveis (I): ${resumoAudit.bmIndisponiveis} reg. BM -> ${resumoAudit.militaresIndisponiveisRecursoBm} BM (+ ${resumoAudit.militaresIndisponiveisEmViatura} em VTR = ${resumoAudit.militaresIndisponiveisTotal} BM)`
+    ),
+    criarLinhaResumoAudit(
+      'AUDITORIA BM - CONCILIAÇÃO EM SERVIÇO (D/E)',
+      'Fórmula Em Serviço',
+      `${regBmAtivos} reg. BM ${difEquipesServico >= 0 ? `+ ${difEquipesServico}` : difEquipesServico} de equipes${resumoAudit.bmDuplicadosServico > 0 ? ` - ${resumoAudit.bmDuplicadosServico} duplicados` : ''} = ${resumoAudit.militaresRecursoBmServico} BMs em recursos (+ ${resumoAudit.militaresEmViaturaServico} BMs em VTR D/E = ${resumoAudit.militaresEmServicoTotal} BMs em serviço)`
+    ),
+    criarLinhaResumoAudit(
+      'AUDITORIA BM - CONCILIAÇÃO INDISPONÍVEIS (I)',
+      'Fórmula Indisponíveis',
+      `${resumoAudit.bmIndisponiveis} reg. BM ${difEquipesIndisp >= 0 ? `+ ${difEquipesIndisp}` : difEquipesIndisp} de equipes${resumoAudit.bmSobreposicaoServicoIndisp > 0 ? ` - ${resumoAudit.bmSobreposicaoServicoIndisp} ativos em D/E` : ''}${resumoAudit.bmDuplicadosIndisp > 0 ? ` - ${resumoAudit.bmDuplicadosIndisp} duplicados` : ''} = ${resumoAudit.militaresIndisponiveisRecursoBm} BMs em recursos (+ ${resumoAudit.militaresIndisponiveisEmViatura} BMs em VTR indisp. = ${resumoAudit.militaresIndisponiveisTotal} BMs indisponíveis)`
+    ),
+    criarLinhaResumoAudit(
+      'AUDITORIA BM - EQUIPES MULTI-BM',
+      `${resumoAudit.equipesMultiMilitares.length} registro(s) BM com ≠ 1 BM`,
+      resumoAudit.equipesMultiMilitares
+        .map(
+          (eq) =>
+            `${eq.prefixo} [${eq.situacao}] (${eq.unidade}): ${eq.qtdMilitares} BM (${eq.diferencaRegistros >= 0 ? `+${eq.diferencaRegistros}` : eq.diferencaRegistros})`
+        )
+        .join(' | ') || 'Todos os registros BM possuem exatamente 1 BM vinculado.'
+    ),
+  ];
+
+  const csvContent = '\uFEFF' + [cabecalhos.join(';'), ...linhas, ...blocoAuditoria].join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

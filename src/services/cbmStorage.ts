@@ -4,7 +4,9 @@ import {
   UNIDADES_SERVICO_CBMMG,
   GRUPOS_NATUREZAS_CBMMG,
   normalizarCodigoMotivoIndisponibilidade,
+  normalizarCodigoMotivoRestricao,
   obterDescricaoMotivoIndisponibilidade,
+  obterDescricaoMotivoRestricao,
   obterDescricaoSubclasseViatura,
 } from '../data/catalogoAuxiliares';
 import { MOCK_CHAMADAS_INICIAIS } from '../data/mockChamadas';
@@ -19,6 +21,7 @@ import {
   FiltrosOperacionais,
   KpiOperacional,
   MotivoRecursoResumo,
+  MotivoRestricaoResumo,
   RecursoCadAtivo,
   RecursoComponenteBase,
   RecursoEmpenhoBase,
@@ -26,6 +29,7 @@ import {
   ResumoRecursosBase,
   SituacaoRecursoBase,
 } from '../types/cbm';
+import { isViaturaFaltaDeEfetivo } from './frotaSheetService';
 
 const STORAGE_KEY_CHAMADAS = 'cbmmg_cad_chamadas_v1';
 const STORAGE_KEY_RECURSOS = 'cbmmg_cad_recursos_v1';
@@ -588,7 +592,7 @@ function normalizarRecursoEmpenho(
         : 'Registro CAD sem referência'
       : r.tipo ||
         (categoria === 'BM'
-          ? 'Bombeiro militar a pé / sem viatura'
+          ? 'BM a pé / sem viatura'
           : categoria === 'BRIG'
           ? 'Brigadista / Equipe / Posto'
           : obterDescricaoSubclasseViatura(prefixo) || 'Viatura Operacional');
@@ -1474,6 +1478,8 @@ export function normalizarRecursoBase(raw: any): RecursoCadAtivo {
   );
   const motivoIndisponibilidadeDescricao =
     obterDescricaoMotivoIndisponibilidade(codIndisponibilidade);
+  const codRestricao = normalizarCodigoMotivoRestricao(r.idMotivoRestricaoEmpenho);
+  const motivoRestricaoDescricao = obterDescricaoMotivoRestricao(codRestricao);
 
   const prefixoLimpoBase = String(r.prefixo || '').trim();
   const prefixoBaseFinal =
@@ -1506,9 +1512,8 @@ export function normalizarRecursoBase(raw: any): RecursoCadAtivo {
     codigoSituacaoRecurso,
     idMotivoIndisponibilidadeRecurso: codIndisponibilidade,
     motivoIndisponibilidadeDescricao,
-    idMotivoRestricaoEmpenho: r.idMotivoRestricaoEmpenho
-      ? String(r.idMotivoRestricaoEmpenho)
-      : undefined,
+    idMotivoRestricaoEmpenho: codRestricao,
+    motivoRestricaoDescricao,
     dataHoraAtivacao: parseDataCadParaIso(r.dataHoraAtivacao),
     dataHoraExpiracao: parseDataCadParaIso(r.dataHoraExpiracao),
     versaoLogica: parseDataCadParaIso(r.versaoLogica),
@@ -1528,15 +1533,24 @@ export function reconciliarUnidadesRecursos(recursos: RecursoCadAtivo[]): Recurs
     const codIndisp = normalizarCodigoMotivoIndisponibilidade(rec.idMotivoIndisponibilidadeRecurso);
     const descIndisp =
       obterDescricaoMotivoIndisponibilidade(codIndisp) || rec.motivoIndisponibilidadeDescricao;
+    const codRestr = normalizarCodigoMotivoRestricao(rec.idMotivoRestricaoEmpenho);
+    const descRestr = obterDescricaoMotivoRestricao(codRestr) || rec.motivoRestricaoDescricao;
 
     if (!un.nomeUnidade && !un.cob && !un.bbm) {
-      if (codIndisp === rec.idMotivoIndisponibilidadeRecurso && descIndisp === rec.motivoIndisponibilidadeDescricao) {
+      if (
+        codIndisp === rec.idMotivoIndisponibilidadeRecurso &&
+        descIndisp === rec.motivoIndisponibilidadeDescricao &&
+        codRestr === rec.idMotivoRestricaoEmpenho &&
+        descRestr === rec.motivoRestricaoDescricao
+      ) {
         return rec;
       }
       return {
         ...rec,
         idMotivoIndisponibilidadeRecurso: codIndisp,
         motivoIndisponibilidadeDescricao: descIndisp,
+        idMotivoRestricaoEmpenho: codRestr,
+        motivoRestricaoDescricao: descRestr,
       };
     }
 
@@ -1549,6 +1563,8 @@ export function reconciliarUnidadesRecursos(recursos: RecursoCadAtivo[]): Recurs
       nomeUnidade: un.nomeUnidade || rec.nomeUnidade,
       idMotivoIndisponibilidadeRecurso: codIndisp,
       motivoIndisponibilidadeDescricao: descIndisp,
+      idMotivoRestricaoEmpenho: codRestr,
+      motivoRestricaoDescricao: descRestr,
     };
   });
 }
@@ -1682,6 +1698,7 @@ export function filtrarRecursosParaExportacao(
       r.idMotivoIndisponibilidadeRecurso,
       r.motivoIndisponibilidadeDescricao,
       r.idMotivoRestricaoEmpenho,
+      r.motivoRestricaoDescricao,
       r.empenhoSituacao,
       r.idChamadaEmpenho,
       ...(r.nomesComponentes || []),
@@ -1725,6 +1742,7 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
   let viaturasEmCampo = 0;
   let viaturasDisponiveis = 0;
   let viaturasIndisponiveis = 0;
+  let viaturasRestricaoFaltaEfetivo = 0;
   let bmEmCampo = 0;
   let bmDisponiveis = 0;
   let bmIndisponiveis = 0;
@@ -1736,13 +1754,15 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
   let indisponiveisComRestricao = 0;
   let empenhadosComRestricao = 0;
   let viaturasComRestricao = 0;
+  let viaturasAtivasComRestricao = 0;
   let efetivoComRestricao = 0;
+  let efetivoAtivoComRestricao = 0;
   let comExpiracaoTotal = 0;
   let viaturasComExpiracao = 0;
   let efetivoComExpiracao = 0;
 
   const motivosIndispMap = new Map<string, MotivoRecursoResumo>();
-  const motivosRestrMap = new Map<string, number>();
+  const motivosRestrMap = new Map<string, MotivoRestricaoResumo>();
   const militaresServicoMap = new Map<string, { sit: 'D' | 'E'; origem: 'BM' | 'VTR' }>();
   const militaresIndispMap = new Map<string, 'BM' | 'VTR'>();
   const equipesMultiMilitares: EquipeMultiMilitarAudit[] = [];
@@ -1823,8 +1843,12 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
 
     if (cat === 'VTR') {
       if (sit === 'E') viaturasEmCampo++;
-      else if (sit === 'I') viaturasIndisponiveis++;
-      else viaturasDisponiveis++;
+      else if (sit === 'I') {
+        viaturasIndisponiveis++;
+        if (isViaturaFaltaDeEfetivo(r)) {
+          viaturasRestricaoFaltaEfetivo++;
+        }
+      } else viaturasDisponiveis++;
     } else if (cat === 'BM') {
       if (sit === 'E') bmEmCampo++;
       else if (sit === 'I') bmIndisponiveis++;
@@ -1901,13 +1925,50 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
       else if (sit === 'I') indisponiveisComRestricao++;
       else empenhadosComRestricao++;
 
-      if (cat === 'VTR') viaturasComRestricao++;
-      else efetivoComRestricao++;
+      const isAtivo = sit === 'D' || sit === 'E';
+      if (cat === 'VTR') {
+        viaturasComRestricao++;
+        if (isAtivo) viaturasAtivasComRestricao++;
+      } else {
+        efetivoComRestricao++;
+        if (isAtivo) efetivoAtivoComRestricao++;
+      }
 
-      motivosRestrMap.set(
-        r.idMotivoRestricaoEmpenho,
-        (motivosRestrMap.get(r.idMotivoRestricaoEmpenho) || 0) + 1
-      );
+      const codRestr =
+        normalizarCodigoMotivoRestricao(r.idMotivoRestricaoEmpenho) ||
+        String(r.idMotivoRestricaoEmpenho).trim();
+      const descRestr =
+        r.motivoRestricaoDescricao ||
+        obterDescricaoMotivoRestricao(codRestr) ||
+        `Restrição #${codRestr}`;
+      const atualRestr = motivosRestrMap.get(codRestr) || {
+        codigo: codRestr,
+        descricao: descRestr,
+        total: 0,
+        viaturas: 0,
+        viaturasAtivas: 0,
+        efetivo: 0,
+        efetivoAtivo: 0,
+        bm: 0,
+        brigadistas: 0,
+        disponiveis: 0,
+        empenhados: 0,
+        indisponiveis: 0,
+      };
+      atualRestr.total++;
+      if (cat === 'VTR') {
+        atualRestr.viaturas++;
+        if (isAtivo) atualRestr.viaturasAtivas++;
+      } else {
+        atualRestr.efetivo++;
+        if (isAtivo) atualRestr.efetivoAtivo++;
+        if (cat === 'BM') atualRestr.bm++;
+        else atualRestr.brigadistas++;
+      }
+      if (sit === 'D') atualRestr.disponiveis++;
+      else if (sit === 'E') atualRestr.empenhados++;
+      else atualRestr.indisponiveis++;
+      motivosRestrMap.set(codRestr, atualRestr);
     }
 
     if (r.dataHoraExpiracao) {
@@ -1926,6 +1987,7 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
         obterDescricaoMotivoIndisponibilidade(cod) ||
         (cod === 'SEM_MOTIVO' ? 'MOTIVO NAO INFORMADO' : `Motivo #${cod}`);
       const chave = desc.toUpperCase();
+      const motivoFaltaEfetivo = cod === '48' || chave === 'FALTA DE EFETIVO';
       const atual = motivosIndispMap.get(chave) || {
         codigo: cod,
         descricao: desc,
@@ -1935,7 +1997,11 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
         bm: 0,
         bmMilitares: 0,
         brigadistas: 0,
+        isFaltaEfetivo: motivoFaltaEfetivo,
       };
+      if (motivoFaltaEfetivo) {
+        atual.isFaltaEfetivo = true;
+      }
       if (cod !== 'SEM_MOTIVO' && !atual.codigo.split(', ').includes(cod)) {
         atual.codigo = atual.codigo === 'SEM_MOTIVO' ? cod : `${atual.codigo}, ${cod}`;
       }
@@ -2016,6 +2082,10 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
 
   const militaresEmServicoTotal = militaresServicoMap.size;
   const viaturasTotal = viaturasEmCampo + viaturasDisponiveis + viaturasIndisponiveis;
+  const viaturasIndisponiveisSemEfetivo = Math.max(
+    0,
+    viaturasIndisponiveis - viaturasRestricaoFaltaEfetivo
+  );
   const bmTotal = bmEmCampo + bmDisponiveis + bmIndisponiveis;
   const brigadistasTotal = brigadistasEmCampo + brigadistasDisponiveis + brigadistasIndisponiveis;
   const efetivoTotal = bmTotal + brigadistasTotal;
@@ -2029,6 +2099,8 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
     viaturasEmCampo,
     viaturasDisponiveis,
     viaturasIndisponiveis,
+    viaturasRestricaoFaltaEfetivo,
+    viaturasIndisponiveisSemEfetivo,
     bmTotal,
     bmEmCampo,
     bmDisponiveis,
@@ -2063,7 +2135,9 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
     comRestricaoTotal:
       disponiveisComRestricao + indisponiveisComRestricao + empenhadosComRestricao,
     viaturasComRestricao,
+    viaturasAtivasComRestricao,
     efetivoComRestricao,
+    efetivoAtivoComRestricao,
     disponiveisComRestricao,
     indisponiveisComRestricao,
     empenhadosComRestricao,
@@ -2073,9 +2147,7 @@ export function calcularResumoRecursosBase(recursos: RecursoCadAtivo[]): ResumoR
     motivosIndisponibilidade: Array.from(motivosIndispMap.values()).sort(
       (a, b) => b.total - a.total
     ),
-    motivosRestricao: Array.from(motivosRestrMap.entries())
-      .map(([codigo, total]) => ({ codigo, total }))
-      .sort((a, b) => b.total - a.total),
+    motivosRestricao: Array.from(motivosRestrMap.values()).sort((a, b) => b.total - a.total),
   };
 }
 
@@ -3162,7 +3234,7 @@ export function enriquecerChamada(
           ? 'Registro CAD sem referência (TR)'
           : 'Registro CAD sem referência'
         : categoriaRecurso === 'BM'
-        ? 'Bombeiro militar a pé / sem viatura'
+        ? 'BM a pé / sem viatura'
         : categoriaRecurso === 'BRIG'
         ? 'Brigadista / Equipe / Posto'
         : obterDescricaoSubclasseViatura(prefixo) || 'Viatura Operacional';
