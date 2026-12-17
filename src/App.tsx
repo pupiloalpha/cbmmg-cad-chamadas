@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ChamadaAtiva, FiltrosOperacionais, RecursoCadAtivo } from './types/cbm';
 import {
-  carregarChamadasArmazenadas,
-  carregarRecursosArmazenados,
+  hidratarCacheOperacionalLocal,
   salvarChamadasArmazenadas,
   salvarRecursosArmazenados,
   reconciliarUnidadesRecursos,
@@ -18,6 +17,7 @@ import {
   normalizarChamadaSids,
 } from './services/cbmStorage';
 import { Header, ModoVisualizacao } from './components/Header';
+import { DesktopSidebar } from './components/DesktopSidebar';
 import { KPIGrid } from './components/KPIGrid';
 import { FiltersBar } from './components/FiltersBar';
 import { OperationalMap } from './components/OperationalMap';
@@ -81,6 +81,13 @@ export default function App() {
       return 'dark';
     }
   });
+  const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cbmmg_cad_sidebar_expanded') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     const isDark = theme === 'dark';
@@ -95,6 +102,14 @@ export default function App() {
       metaTheme.setAttribute('content', isDark ? '#020617' : '#f8fafc');
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cbmmg_cad_sidebar_expanded', sidebarExpanded ? '1' : '0');
+    } catch {
+      // Ignora erro de storage em modo privado
+    }
+  }, [sidebarExpanded]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -138,43 +153,54 @@ export default function App() {
     }
   };
 
-  // Inicializar dados: carrega cache persistente, tabela oficial de naturezas CAD (2.245 registros) e sincroniza com proxy
+  // Inicializar dados: hidrata cache persistente (IndexedDB), carrega tabelas oficiais do CAD e sincroniza com proxy
   useEffect(() => {
-    const dadosIniciais = carregarChamadasArmazenadas();
-    if (dadosIniciais && dadosIniciais.length > 0) {
-      setChamadas(dadosIniciais);
-    }
+    let ativo = true;
 
-    const recursosIniciais = carregarRecursosArmazenados();
-    if (recursosIniciais.length > 0) {
-      setRecursosBase(recursosIniciais);
-    }
+    (async () => {
+      const { chamadas: dadosIniciais, recursos: recursosIniciais } =
+        await hidratarCacheOperacionalLocal();
+      if (!ativo) return;
 
-    // Carrega tabelas oficiais de naturezas e unidades de serviço do CAD
-    Promise.all([
-      sincronizarTabelaNaturezas(false),
-      sincronizarTabelaUnidadesServico(false),
-    ])
-      .then(([resNat, resUn]) => {
-        if ((resNat.sucesso && resNat.total > 0) || (resUn.sucesso && resUn.total > 0)) {
-          setNaturezasVersion((v) => v + 1);
-          setChamadas((prev) => {
-            const atualizadas = prev.map((c) => normalizarChamadaSids(c));
-            salvarChamadasArmazenadas(atualizadas);
-            return atualizadas;
-          });
-          setRecursosBase((prev) => {
-            if (prev.length === 0) return prev;
-            const atualizados = reconciliarUnidadesRecursos(prev);
-            salvarRecursosArmazenados(atualizados);
-            return atualizados;
-          });
-        }
-      })
-      .catch(() => {});
+      if (dadosIniciais && dadosIniciais.length > 0) {
+        setChamadas(dadosIniciais);
+      }
 
-    // Dispara leitura das chamadas ativas via proxy reverso
-    executarSincronizacaoProxy(false);
+      if (recursosIniciais.length > 0) {
+        setRecursosBase(recursosIniciais);
+      }
+
+      // Carrega tabelas oficiais de naturezas e unidades de serviço do CAD
+      Promise.all([
+        sincronizarTabelaNaturezas(false),
+        sincronizarTabelaUnidadesServico(false),
+      ])
+        .then(([resNat, resUn]) => {
+          if (!ativo) return;
+          if ((resNat.sucesso && resNat.total > 0) || (resUn.sucesso && resUn.total > 0)) {
+            setNaturezasVersion((v) => v + 1);
+            setChamadas((prev) => {
+              const atualizadas = prev.map((c) => normalizarChamadaSids(c));
+              salvarChamadasArmazenadas(atualizadas);
+              return atualizadas;
+            });
+            setRecursosBase((prev) => {
+              if (prev.length === 0) return prev;
+              const atualizados = reconciliarUnidadesRecursos(prev);
+              salvarRecursosArmazenados(atualizados);
+              return atualizados;
+            });
+          }
+        })
+        .catch(() => {});
+
+      // Dispara leitura das chamadas ativas via proxy reverso
+      executarSincronizacaoProxy(false);
+    })();
+
+    return () => {
+      ativo = false;
+    };
   }, []);
 
   // Timer regressivo de 10 minutos
@@ -233,15 +259,15 @@ export default function App() {
     exibirToast('Base de dados restaurada para o padrão oficial.');
   };
 
+  const handleSelectModo = (modo: ModoVisualizacao) => {
+    setModoVisualizacao(modo);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleLocateOnMap = (chamada: ChamadaAtiva) => {
     setChamadaSelecionada(chamada);
-    if (isMobile) {
-      setModoVisualizacao('mapa');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      setModoVisualizacao('ambos');
-      window.scrollTo({ top: 380, behavior: 'smooth' });
-    }
+    setModoVisualizacao('mapa');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -252,8 +278,6 @@ export default function App() {
         onTriggerSync={handleTriggerSync}
         isSyncing={isSyncing}
         totalChamadas={chamadas.length}
-        modoVisualizacao={modoVisualizacao}
-        onChangeModoVisualizacao={setModoVisualizacao}
         autoRefreshAtivo={autoRefreshAtivo}
         onToggleAutoRefresh={() => setAutoRefreshAtivo((prev) => !prev)}
         segundosRestantes={segundosRestantes}
@@ -261,10 +285,21 @@ export default function App() {
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
       />
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-20 md:pb-6 space-y-4">
-        {/* 2. Tactical KPI Cards (Desktop sempre; Mobile apenas na aba Geral) */}
-        {(!isMobile || modoVisualizacao === 'ambos') && (
+      {/* Shell: Painel lateral expansível (Desktop) + Conteúdo principal */}
+      <div className="flex flex-1 min-w-0">
+        <DesktopSidebar
+          modoVisualizacao={modoVisualizacao}
+          onSelectModo={handleSelectModo}
+          totalFiltrado={chamadasFiltradas.length}
+          expanded={sidebarExpanded}
+          onToggleExpanded={() => setSidebarExpanded((prev) => !prev)}
+        />
+
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Main Container */}
+          <main className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-20 md:pb-6 space-y-4">
+            {/* 2. Tactical KPI Cards (Apenas na aba Geral) */}
+            {modoVisualizacao === 'ambos' && (
           <KPIGrid
             kpis={kpis}
             resumoRecursos={resumoRecursos}
@@ -368,13 +403,14 @@ export default function App() {
           </>
         ) : (
           <>
-            {modoVisualizacao === 'ambos' || modoVisualizacao === 'lista' ? (
+            {modoVisualizacao === 'ambos' && (
               <div className="space-y-5">
                 <OperationalMap
                   chamadas={chamadasFiltradas}
                   onSelectChamada={setChamadaSelecionada}
                   unidadeSelecionada={filtros.cob}
                   theme={theme}
+                  layoutKey={sidebarExpanded}
                 />
                 <ChartsSection
                   chamadas={chamadasFiltradas}
@@ -384,14 +420,18 @@ export default function App() {
                   filtros={filtros}
                 />
               </div>
-            ) : modoVisualizacao === 'mapa' ? (
+            )}
+            {modoVisualizacao === 'mapa' && (
               <OperationalMap
                 chamadas={chamadasFiltradas}
                 onSelectChamada={setChamadaSelecionada}
                 unidadeSelecionada={filtros.cob}
                 theme={theme}
+                alturaExpandida
+                layoutKey={sidebarExpanded}
               />
-            ) : (
+            )}
+            {modoVisualizacao === 'graficos' && (
               <ChartsSection
                 chamadas={chamadasFiltradas}
                 chamadasTodas={chamadas}
@@ -400,34 +440,36 @@ export default function App() {
                 filtros={filtros}
               />
             )}
-
-            {/* 5. Detailed Calls Table with CSV Export (Desktop) */}
-            <CallsTable
-              chamadas={chamadasFiltradas}
-              chamadasTodas={chamadas}
-              recursos={recursosParaExportacao}
-              recursosEmpenhados={recursosEmpenhadosFiltrados}
-              onSelectChamada={setChamadaSelecionada}
-              onLocateOnMap={handleLocateOnMap}
-            />
+            {modoVisualizacao === 'lista' && (
+              <CallsTable
+                chamadas={chamadasFiltradas}
+                chamadasTodas={chamadas}
+                recursos={recursosParaExportacao}
+                recursosEmpenhados={recursosEmpenhadosFiltrados}
+                onSelectChamada={setChamadaSelecionada}
+                onLocateOnMap={handleLocateOnMap}
+              />
+            )}
           </>
         )}
-      </main>
+          </main>
 
-      {/* Footer (Desktop) */}
-      <footer className="hidden md:block bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-900 py-5 text-xs text-slate-600 dark:text-slate-500 mt-8 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-          <div className="flex items-center gap-2">
-            <Shield className="w-3.5 h-3.5 text-red-600 dark:text-red-500" />
-            <span>
-              Corpo de Bombeiros Militar de Minas Gerais (CBMMG) • Painel CAD
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-500">
-            Cache local offline • Atualização automática a cada 10 min
-          </div>
+          {/* Footer (Desktop) */}
+          <footer className="hidden md:block bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-900 py-5 text-xs text-slate-600 dark:text-slate-500 mt-8 transition-colors">
+            <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+              <div className="flex items-center gap-2">
+                <Shield className="w-3.5 h-3.5 text-red-600 dark:text-red-500" />
+                <span>
+                  Corpo de Bombeiros Militar de Minas Gerais (CBMMG) • Painel CAD
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Cache local offline • Atualização automática a cada 10 min
+              </div>
+            </div>
+          </footer>
         </div>
-      </footer>
+      </div>
 
       {/* Mobile PWA Bottom Navigation Bar */}
       <nav
@@ -497,7 +539,7 @@ export default function App() {
       )}
 
       {/* Offline Connectivity Banner */}
-      <OfflineIndicator />
+      <OfflineIndicator sidebarExpanded={sidebarExpanded} />
 
       {/* Modais Operacionais */}
       <CallDetailModal

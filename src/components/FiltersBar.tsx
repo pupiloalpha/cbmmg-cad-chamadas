@@ -5,6 +5,7 @@ import {
   DICIONARIO_SIGLAS,
 } from '../data/catalogoAuxiliares';
 import {
+  filtrarChamadas,
   obterNaturezasBombeiroAtivas,
   formatarCodigoNatureza,
   normalizarParaBusca,
@@ -475,17 +476,38 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
     });
   };
 
-  // 4. Lista de Naturezas reativa: ativas no momento (com contagem) + Grupos + Catálogo CBMMG
+  // 4. Lista de Naturezas reativa: obedece aos demais filtros ativos (exceto a própria seleção de natureza)
   const listaNaturezas = useMemo(() => {
     const itens: { value: string; label: string; subLabel?: string }[] = [];
     const jaAdicionados = new Set<string>();
+
+    const temOutroFiltroAtivo =
+      Boolean(filtros.termoBusca?.trim()) ||
+      filtros.periodoTempo !== 'todas' ||
+      (filtros.cobs?.length ?? 0) > 0 ||
+      (filtros.bbms?.length ?? 0) > 0 ||
+      (filtros.ciasInd?.length ?? 0) > 0 ||
+      filtros.situacaoChamada !== 'TODOS' ||
+      filtros.situacaoAtendimento !== 'TODOS' ||
+      filtros.origem !== 'TODOS' ||
+      filtros.prioridade !== 'TODOS' ||
+      filtros.apenasComGeolocalizacao ||
+      Boolean(filtros.filtroChuva && filtros.filtroChuva !== 'TODOS');
+
+    const chamadasBaseNatureza = temOutroFiltroAtivo
+      ? filtrarChamadas(chamadas, {
+          ...filtros,
+          naturezas: [],
+          naturezaGrupo: 'TODOS',
+        })
+      : chamadas;
 
     const contagemPorCodigo = new Map<
       string,
       { value: string; codFormatado: string; descricao: string; letra: string; total: number }
     >();
 
-    for (const c of chamadas) {
+    for (const c of chamadasBaseNatureza) {
       const codBruto = c.codigoNatureza || (c.idNatureza ? String(c.idNatureza) : '');
       const codNorm = codBruto.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       if (!codNorm) continue;
@@ -503,14 +525,37 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
       }
     }
 
-    const ativasOrdenadas = Array.from(contagemPorCodigo.values()).sort((a, b) => b.total - a.total);
+    const ativasOrdenadas = Array.from(contagemPorCodigo.values()).sort(
+      (a, b) => b.total - a.total || a.descricao.localeCompare(b.descricao, 'pt-BR')
+    );
     for (const natAtiva of ativasOrdenadas) {
       jaAdicionados.add(natAtiva.value);
       itens.push({
         value: natAtiva.value,
         label: `${natAtiva.codFormatado} - ${natAtiva.descricao}`,
-        subLabel: `${natAtiva.total} ativa(s) agora • Grupo ${natAtiva.letra}`,
+        subLabel: `${natAtiva.total} ativa(s) ${temOutroFiltroAtivo ? 'no filtro' : 'agora'} • Grupo ${natAtiva.letra}`,
       });
+    }
+
+    // Mantém naturezas específicas já selecionadas visíveis (com 0) caso outro filtro as exclua
+    const selecionadas = new Set(
+      (filtros.naturezas || [])
+        .map((n) => n.replace(/[^A-Za-z0-9]/g, '').toUpperCase())
+        .filter((n) => n.length > 1 && n !== 'TODOS' && n !== 'CATII' && n !== 'CATIII')
+    );
+    if (selecionadas.size > 0) {
+      for (const c of chamadas) {
+        const codBruto = c.codigoNatureza || (c.idNatureza ? String(c.idNatureza) : '');
+        const codNorm = codBruto.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        if (!codNorm || !selecionadas.has(codNorm) || jaAdicionados.has(codNorm)) continue;
+        jaAdicionados.add(codNorm);
+        const letra = (c.letraGrupoNatureza || codNorm.charAt(0) || 'S').toUpperCase();
+        itens.push({
+          value: codNorm,
+          label: `${formatarCodigoNatureza(codNorm)} - ${c.descricaoNatureza || 'Sem descrição'}`,
+          subLabel: `0 ativa(s) no filtro • Grupo ${letra}`,
+        });
+      }
     }
 
     const gruposFixos: { value: string; label: string; subLabel?: string }[] = [
@@ -551,7 +596,7 @@ export const FiltersBar: React.FC<FiltersBarProps> = ({
     }
 
     return itens;
-  }, [chamadas, naturezasVersion]);
+  }, [chamadas, filtros, naturezasVersion]);
 
   const handleNaturezasChange = (novasNaturezas: string[]) => {
     const naturezasValidas = novasNaturezas.filter((n) => n !== 'TODOS');

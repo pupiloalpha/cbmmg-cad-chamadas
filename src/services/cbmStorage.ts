@@ -30,6 +30,13 @@ import {
   SituacaoRecursoBase,
 } from '../types/cbm';
 import { isViaturaFaltaDeEfetivo } from './frotaSheetService';
+import {
+  idbDelete,
+  idbGet,
+  idbSet,
+  safeLocalStorageRemove,
+  safeLocalStorageSet,
+} from './idbCache';
 
 const STORAGE_KEY_CHAMADAS = 'cbmmg_cad_chamadas_v1';
 const STORAGE_KEY_RECURSOS = 'cbmmg_cad_recursos_v1';
@@ -304,17 +311,26 @@ function cacheOperacionalExpirado(): boolean {
   }
 }
 
+let cacheMemoriaChamadas: ChamadaAtiva[] | null = null;
+let cacheMemoriaRecursos: RecursoCadAtivo[] | null = null;
+
+function limparChavesPesadasLegadasLocalStorage(): void {
+  safeLocalStorageRemove(STORAGE_KEY_CHAMADAS);
+  safeLocalStorageRemove(STORAGE_KEY_RECURSOS);
+  safeLocalStorageRemove(STORAGE_KEY_NATUREZAS);
+  safeLocalStorageRemove(STORAGE_KEY_UNIDADES);
+}
+
 export function limparCacheOperacionalLocal(): void {
-  try {
-    localStorage.removeItem(STORAGE_KEY_CHAMADAS);
-    localStorage.removeItem(STORAGE_KEY_RECURSOS);
-    localStorage.removeItem(STORAGE_KEY_ULTIMA_SYNC);
-    localStorage.removeItem(STORAGE_KEY_REFERENCIA_DADOS);
-    localStorage.removeItem('cbmmg_cad_proxy_url');
-    localStorage.removeItem('cbmmg_cad_api_token');
-  } catch (e) {
-    console.error('Falha ao limpar cache operacional local:', e);
-  }
+  cacheMemoriaChamadas = null;
+  cacheMemoriaRecursos = null;
+  limparChavesPesadasLegadasLocalStorage();
+  safeLocalStorageRemove(STORAGE_KEY_ULTIMA_SYNC);
+  safeLocalStorageRemove(STORAGE_KEY_REFERENCIA_DADOS);
+  safeLocalStorageRemove('cbmmg_cad_proxy_url');
+  safeLocalStorageRemove('cbmmg_cad_api_token');
+  void idbDelete(STORAGE_KEY_CHAMADAS);
+  void idbDelete(STORAGE_KEY_RECURSOS);
 }
 
 export function formatarNumeroChamadaCad(numero?: string | number): string {
@@ -780,61 +796,139 @@ export function normalizarChamadaSids(c: ChamadaAtiva): ChamadaAtiva {
   };
 }
 
-export function carregarRecursosArmazenados(): RecursoCadAtivo[] {
-  try {
-    if (cacheOperacionalExpirado()) {
-      limparCacheOperacionalLocal();
-      return [];
+export async function hidratarCacheOperacionalLocal(): Promise<{
+  chamadas: ChamadaAtiva[];
+  recursos: RecursoCadAtivo[];
+}> {
+  if (cacheOperacionalExpirado()) {
+    limparCacheOperacionalLocal();
+    return {
+      chamadas: MOCK_CHAMADAS_INICIAIS.map(normalizarChamadaSids),
+      recursos: [],
+    };
+  }
+
+  let recursos: RecursoCadAtivo[] | null = cacheMemoriaRecursos;
+  if (!recursos) {
+    const recursosIdb = await idbGet<RecursoCadAtivo[]>(STORAGE_KEY_RECURSOS);
+    if (Array.isArray(recursosIdb) && recursosIdb.length > 0) {
+      recursos = reconciliarUnidadesRecursos(recursosIdb);
+      safeLocalStorageRemove(STORAGE_KEY_RECURSOS);
+    } else {
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_RECURSOS) : null;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            recursos = reconciliarUnidadesRecursos(parsed);
+            void idbSet(STORAGE_KEY_RECURSOS, recursos);
+          }
+        }
+      } catch {
+        // Ignora cache legado corrompido
+      } finally {
+        safeLocalStorageRemove(STORAGE_KEY_RECURSOS);
+      }
     }
-    const raw = localStorage.getItem(STORAGE_KEY_RECURSOS);
+    cacheMemoriaRecursos = recursos || [];
+  }
+
+  let chamadas: ChamadaAtiva[] | null = cacheMemoriaChamadas;
+  if (!chamadas) {
+    const chamadasIdb = await idbGet<ChamadaAtiva[]>(STORAGE_KEY_CHAMADAS);
+    if (Array.isArray(chamadasIdb) && chamadasIdb.length > 0) {
+      chamadas = chamadasIdb.map(normalizarChamadaSids);
+      safeLocalStorageRemove(STORAGE_KEY_CHAMADAS);
+    } else {
+      try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_CHAMADAS) : null;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            chamadas = parsed.map(normalizarChamadaSids);
+            void idbSet(STORAGE_KEY_CHAMADAS, chamadas);
+          }
+        }
+      } catch {
+        // Ignora cache legado corrompido
+      } finally {
+        safeLocalStorageRemove(STORAGE_KEY_CHAMADAS);
+      }
+    }
+    if (chamadas && chamadas.length > 0) {
+      cacheMemoriaChamadas = chamadas;
+    }
+  }
+
+  return {
+    chamadas: chamadas && chamadas.length > 0 ? chamadas : MOCK_CHAMADAS_INICIAIS.map(normalizarChamadaSids),
+    recursos: recursos || [],
+  };
+}
+
+export function carregarRecursosArmazenados(): RecursoCadAtivo[] {
+  if (cacheOperacionalExpirado()) {
+    limparCacheOperacionalLocal();
+    return [];
+  }
+  if (cacheMemoriaRecursos && cacheMemoriaRecursos.length > 0) {
+    return cacheMemoriaRecursos;
+  }
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_RECURSOS) : null;
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return reconciliarUnidadesRecursos(parsed);
+        const reconciliados = reconciliarUnidadesRecursos(parsed);
+        cacheMemoriaRecursos = reconciliados;
+        void idbSet(STORAGE_KEY_RECURSOS, reconciliados);
+        safeLocalStorageRemove(STORAGE_KEY_RECURSOS);
+        return reconciliados;
       }
     }
-  } catch (e) {
-    console.error('Erro ao ler recursos do localStorage:', e);
+  } catch {
+    safeLocalStorageRemove(STORAGE_KEY_RECURSOS);
   }
   return [];
 }
 
 export function salvarRecursosArmazenados(recursos: RecursoCadAtivo[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY_RECURSOS, JSON.stringify(recursos));
-  } catch (e) {
-    console.error('Erro ao salvar recursos no localStorage:', e);
-  }
+  cacheMemoriaRecursos = recursos;
+  safeLocalStorageRemove(STORAGE_KEY_RECURSOS);
+  void idbSet(STORAGE_KEY_RECURSOS, recursos);
 }
 
 export function carregarChamadasArmazenadas(): ChamadaAtiva[] {
-  try {
-    if (cacheOperacionalExpirado()) {
-      limparCacheOperacionalLocal();
-    } else {
-      const raw = localStorage.getItem(STORAGE_KEY_CHAMADAS);
+  if (cacheOperacionalExpirado()) {
+    limparCacheOperacionalLocal();
+  } else {
+    if (cacheMemoriaChamadas && cacheMemoriaChamadas.length > 0) {
+      return cacheMemoriaChamadas;
+    }
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_CHAMADAS) : null;
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map(normalizarChamadaSids);
+          const normalizadas = parsed.map(normalizarChamadaSids);
+          cacheMemoriaChamadas = normalizadas;
+          void idbSet(STORAGE_KEY_CHAMADAS, normalizadas);
+          safeLocalStorageRemove(STORAGE_KEY_CHAMADAS);
+          return normalizadas;
         }
       }
+    } catch {
+      safeLocalStorageRemove(STORAGE_KEY_CHAMADAS);
     }
-  } catch (e) {
-    console.error('Erro ao ler do localStorage:', e);
   }
-  const padrao = MOCK_CHAMADAS_INICIAIS.map(normalizarChamadaSids);
-  salvarChamadasArmazenadas(padrao);
-  return padrao;
+  return MOCK_CHAMADAS_INICIAIS.map(normalizarChamadaSids);
 }
 
 export function salvarChamadasArmazenadas(chamadas: ChamadaAtiva[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY_CHAMADAS, JSON.stringify(chamadas));
-    localStorage.setItem(STORAGE_KEY_ULTIMA_SYNC, new Date().toISOString());
-  } catch (e) {
-    console.error('Erro ao salvar no localStorage:', e);
-  }
+  cacheMemoriaChamadas = chamadas;
+  limparChavesPesadasLegadasLocalStorage();
+  safeLocalStorageSet(STORAGE_KEY_ULTIMA_SYNC, new Date().toISOString());
+  void idbSet(STORAGE_KEY_CHAMADAS, chamadas);
 }
 
 export function obterUltimaSync(): string {
@@ -880,8 +974,9 @@ export async function sincronizarCatalogosAuxiliares(forcar = false): Promise<{ 
 
     if (res.ok) {
       const codigos = await res.json();
-      localStorage.setItem(STORAGE_KEY_CATALOGOS, JSON.stringify(codigos));
-      localStorage.setItem(STORAGE_KEY_CATALOGOS_TS, String(agora));
+      limparChavesPesadasLegadasLocalStorage();
+      safeLocalStorageSet(STORAGE_KEY_CATALOGOS, JSON.stringify(codigos));
+      safeLocalStorageSet(STORAGE_KEY_CATALOGOS_TS, String(agora));
       return { sucesso: true, renovado: true, dados: codigos };
     }
   } catch (e) {
@@ -905,17 +1000,16 @@ export async function sincronizarTabelaNaturezas(
     return { sucesso: true, renovado: false, total: mapaNaturezasPorId.size, fonte: 'Memória' };
   }
 
-  // 2. Se não estiver em memória mas estiver em localStorage e não forçado
+  // 2. Se não estiver em memória mas estiver em IndexedDB e não forçado
   if (!forcar && !tabelaNaturezasCarregada) {
     try {
-      const salvo = localStorage.getItem(STORAGE_KEY_NATUREZAS);
-      if (salvo) {
-        const lista: NaturezaCadOficial[] = JSON.parse(salvo);
-        if (Array.isArray(lista) && lista.length > 0) {
-          popularMapasNaturezas(lista);
-          return { sucesso: true, renovado: false, total: lista.length, fonte: 'LocalStorage Cache' };
-        }
+      const listaIdb = await idbGet<NaturezaCadOficial[]>(STORAGE_KEY_NATUREZAS);
+      if (Array.isArray(listaIdb) && listaIdb.length > 0) {
+        popularMapasNaturezas(listaIdb);
+        safeLocalStorageRemove(STORAGE_KEY_NATUREZAS);
+        return { sucesso: true, renovado: false, total: listaIdb.length, fonte: 'IndexedDB Cache' };
       }
+      safeLocalStorageRemove(STORAGE_KEY_NATUREZAS);
     } catch {
       // continua para fetch
     }
@@ -981,12 +1075,9 @@ export async function sincronizarTabelaNaturezas(
 
   if (listaExtraida && listaExtraida.length > 0) {
     popularMapasNaturezas(listaExtraida);
-    try {
-      localStorage.setItem(STORAGE_KEY_NATUREZAS, JSON.stringify(listaExtraida));
-      localStorage.setItem(STORAGE_KEY_NATUREZAS_TS, String(agora));
-    } catch {
-      // Se estourar cota do localStorage, os mapas em memória já garantem o enriquecimento perfeito
-    }
+    safeLocalStorageRemove(STORAGE_KEY_NATUREZAS);
+    safeLocalStorageSet(STORAGE_KEY_NATUREZAS_TS, String(agora));
+    void idbSet(STORAGE_KEY_NATUREZAS, listaExtraida);
     return { sucesso: true, renovado: true, total: listaExtraida.length, fonte: fonteObtida };
   }
 
@@ -1008,14 +1099,13 @@ export async function sincronizarTabelaUnidadesServico(
 
   if (!forcar && !tabelaUnidadesCarregada) {
     try {
-      const salvo = localStorage.getItem(STORAGE_KEY_UNIDADES);
-      if (salvo) {
-        const lista: UnidadeServicoCadOficial[] = JSON.parse(salvo);
-        if (Array.isArray(lista) && lista.length > 0) {
-          popularMapasUnidades(lista);
-          return { sucesso: true, renovado: false, total: mapaUnidadesPorId.size, fonte: 'LocalStorage Cache' };
-        }
+      const listaIdb = await idbGet<UnidadeServicoCadOficial[]>(STORAGE_KEY_UNIDADES);
+      if (Array.isArray(listaIdb) && listaIdb.length > 0) {
+        popularMapasUnidades(listaIdb);
+        safeLocalStorageRemove(STORAGE_KEY_UNIDADES);
+        return { sucesso: true, renovado: false, total: mapaUnidadesPorId.size, fonte: 'IndexedDB Cache' };
       }
+      safeLocalStorageRemove(STORAGE_KEY_UNIDADES);
     } catch {
       // continua para fetch
     }
@@ -1083,8 +1173,9 @@ export async function sincronizarTabelaUnidadesServico(
     popularMapasUnidades(listaExtraida);
     try {
       const apenasCbmmg = Array.from(mapaUnidadesPorId.values());
-      localStorage.setItem(STORAGE_KEY_UNIDADES, JSON.stringify(apenasCbmmg));
-      localStorage.setItem(STORAGE_KEY_UNIDADES_TS, String(agora));
+      safeLocalStorageRemove(STORAGE_KEY_UNIDADES);
+      safeLocalStorageSet(STORAGE_KEY_UNIDADES_TS, String(agora));
+      void idbSet(STORAGE_KEY_UNIDADES, apenasCbmmg);
     } catch {
       // Se estourar cota do localStorage, os mapas em memória garantem a resolução
     }
@@ -1137,6 +1228,7 @@ export async function sincronizarProxyReverso(
   // Proteção estrita do manual: nunca ler /ativos com intervalo < 30s
   if (!forcar && tempoDesdeUltimo < INTERVALO_MINIMO_LEITURA_MS) {
     const restante = Math.ceil((INTERVALO_MINIMO_LEITURA_MS - tempoDesdeUltimo) / 1000);
+    if (!cacheMemoriaChamadas) await hidratarCacheOperacionalLocal();
     const existentes = carregarChamadasArmazenadas();
     const recursosExistentes = carregarRecursosArmazenados();
     return {
@@ -1190,6 +1282,7 @@ export async function sincronizarProxyReverso(
       } catch {
         // mantém padrão
       }
+      if (!cacheMemoriaChamadas) await hidratarCacheOperacionalLocal();
       const existentes = carregarChamadasArmazenadas();
       const recursosExistentes = carregarRecursosArmazenados();
       rateLimitResposta = {
@@ -1240,6 +1333,7 @@ export async function sincronizarProxyReverso(
   }
 
   if (!jsonResposta) {
+    if (!cacheMemoriaChamadas) await hidratarCacheOperacionalLocal();
     const existentes = carregarChamadasArmazenadas();
     const recursosExistentes = carregarRecursosArmazenados();
     return {
@@ -1256,6 +1350,7 @@ export async function sincronizarProxyReverso(
   // Extrair chamadas do envelope oficial
   const chamadasBrutas = extrairChamadasDeJson(jsonResposta);
   if (chamadasBrutas.length === 0) {
+    if (!cacheMemoriaChamadas) await hidratarCacheOperacionalLocal();
     const existentes = carregarChamadasArmazenadas();
     return {
       sucesso: false,
@@ -3595,8 +3690,8 @@ export function filtrarChamadas(chamadas: ChamadaAtiva[], filtros: FiltrosOperac
       return false;
     }
 
-    // 9. Filtro Apenas com Geolocalização
-    if (filtros.apenasComGeolocalizacao && (c.latitude === null || c.longitude === null)) {
+    // 9. Filtro Apenas com Geolocalização (exige coordenada real do CAD, ignorando fallbacks/aproximações)
+    if (filtros.apenasComGeolocalizacao && !possuiCoordenadaReal(c)) {
       return false;
     }
 
@@ -3668,6 +3763,12 @@ export function filtrarChamadas(chamadas: ChamadaAtiva[], filtros: FiltrosOperac
   });
 }
 
+export function possuiCoordenadaReal(c: ChamadaAtiva): boolean {
+  if (c.temCoordenada === false) return false;
+  if (c.latitudeOriginal === null || c.longitudeOriginal === null) return false;
+  return c.latitude !== null && c.longitude !== null && !isNaN(c.latitude) && !isNaN(c.longitude);
+}
+
 // ==========================================
 // CÁLCULO DE KPIS OPERACIONAIS
 // ==========================================
@@ -3720,7 +3821,7 @@ export function calcularKPIs(chamadas: ChamadaAtiva[]): KpiOperacional {
       }
     }
 
-    if (c.latitude !== null && c.longitude !== null) {
+    if (possuiCoordenadaReal(c)) {
       comCoordenadas++;
     } else {
       semCoordenadas++;
@@ -3803,7 +3904,7 @@ export function calcularDistribuicaoPorNatureza(chamadas: ChamadaAtiva[]) {
   }
   return Object.entries(counts)
     .map(([nome, total]) => ({ nome, total }))
-    .sort((a, b) => b.total - a.total)
+    .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'))
     .slice(0, 7);
 }
 

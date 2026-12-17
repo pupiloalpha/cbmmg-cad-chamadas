@@ -4,6 +4,12 @@ import {
   obterDescricaoMotivoIndisponibilidade,
 } from '../data/catalogoAuxiliares';
 
+import {
+  idbGet,
+  idbSet,
+  safeLocalStorageRemove,
+} from './idbCache';
+
 export const GOOGLE_SHEET_FROTA_CSV_URL =
   'https://docs.google.com/spreadsheets/d/1aq7zHdLFaikxtxP-eWEqZ96jxeTU3P6nRCLtALCJY3g/export?format=csv';
 
@@ -223,27 +229,41 @@ export function construirIndicePlanilhaFrota(
   };
 }
 
-function lerCacheFrotaPersistido(): CacheFrotaPersistido | null {
+let cacheFrotaMemoria: CacheFrotaPersistido | null = null;
+
+async function lerCacheFrotaPersistido(): Promise<CacheFrotaPersistido | null> {
+  if (cacheFrotaMemoria) return cacheFrotaMemoria;
   try {
+    const salvoIdb = await idbGet<CacheFrotaPersistido>(STORAGE_KEY_FROTA_SHEET_CACHE);
+    if (salvoIdb && Array.isArray(salvoIdb.registros) && salvoIdb.timestampMs) {
+      cacheFrotaMemoria = salvoIdb;
+      safeLocalStorageRemove(STORAGE_KEY_FROTA_SHEET_CACHE);
+      return salvoIdb;
+    }
+
     if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(STORAGE_KEY_FROTA_SHEET_CACHE);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CacheFrotaPersistido;
-    if (!parsed || !Array.isArray(parsed.registros) || !parsed.timestampMs) return null;
+    if (!parsed || !Array.isArray(parsed.registros) || !parsed.timestampMs) {
+      safeLocalStorageRemove(STORAGE_KEY_FROTA_SHEET_CACHE);
+      return null;
+    }
+    cacheFrotaMemoria = parsed;
+    void idbSet(STORAGE_KEY_FROTA_SHEET_CACHE, parsed);
+    safeLocalStorageRemove(STORAGE_KEY_FROTA_SHEET_CACHE);
     return parsed;
   } catch {
+    safeLocalStorageRemove(STORAGE_KEY_FROTA_SHEET_CACHE);
     return null;
   }
 }
 
 function salvarCacheFrotaPersistido(registros: RegistroFrotaPlanilha[], timestampMs: number) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const payload: CacheFrotaPersistido = { timestampMs, registros };
-    localStorage.setItem(STORAGE_KEY_FROTA_SHEET_CACHE, JSON.stringify(payload));
-  } catch {
-    // Ignora caso quota de localStorage esteja cheia
-  }
+  const payload: CacheFrotaPersistido = { timestampMs, registros };
+  cacheFrotaMemoria = payload;
+  safeLocalStorageRemove(STORAGE_KEY_FROTA_SHEET_CACHE);
+  void idbSet(STORAGE_KEY_FROTA_SHEET_CACHE, payload);
 }
 
 let inFlightPromise: Promise<IndicePlanilhaFrota | null> | null = null;
@@ -251,7 +271,7 @@ let inFlightPromise: Promise<IndicePlanilhaFrota | null> | null = null;
 export async function carregarPlanilhaFrotaDrive(
   forcarAtualizacao = false
 ): Promise<IndicePlanilhaFrota | null> {
-  const cached = lerCacheFrotaPersistido();
+  const cached = await lerCacheFrotaPersistido();
   const agora = Date.now();
 
   if (!forcarAtualizacao && cached && agora - cached.timestampMs < FROTA_CACHE_TTL_MS) {

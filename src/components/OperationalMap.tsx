@@ -12,6 +12,8 @@ interface OperationalMapProps {
   onSelectChamada: (chamada: ChamadaAtiva) => void;
   unidadeSelecionada?: string;
   theme?: 'dark' | 'light';
+  alturaExpandida?: boolean;
+  layoutKey?: boolean | string;
 }
 
 export const OperationalMap: React.FC<OperationalMapProps> = ({
@@ -19,6 +21,8 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
   onSelectChamada,
   unidadeSelecionada,
   theme = 'dark',
+  alturaExpandida = false,
+  layoutKey,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -385,6 +389,21 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
     };
   }, [isFullscreen]);
 
+  // Garante recálculo do Leaflet após a animação de abertura/fechamento do painel lateral
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const recalcular = () => map.invalidateSize({ animate: false });
+    const t1 = setTimeout(recalcular, 60);
+    const t2 = setTimeout(recalcular, 220);
+    const t3 = setTimeout(recalcular, 320);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [layoutKey, alturaExpandida]);
+
   // Listener para redimensionamento de janela e tecla Esc
   useEffect(() => {
     const handleResize = () => {
@@ -435,7 +454,9 @@ export const OperationalMap: React.FC<OperationalMapProps> = ({
         className={
           isFullscreen
             ? 'fixed inset-2 sm:inset-4 md:inset-6 z-[9999] rounded-2xl overflow-hidden border-2 border-red-500/80 bg-slate-100 dark:bg-slate-900 shadow-[0_0_60px_rgba(0,0,0,0.95)]'
-            : 'relative h-[calc(100dvh-10rem)] min-h-[380px] md:h-[500px] w-full z-10 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 shadow-lg dark:shadow-2xl'
+            : `relative h-[calc(100dvh-10rem)] min-h-[380px] ${
+                alturaExpandida ? 'md:h-[calc(100dvh-16.5rem)] md:min-h-[500px]' : 'md:h-[520px]'
+              } w-full z-10 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 shadow-lg dark:shadow-2xl`
         }
       >
       {/* Clean Top Overlay Container (non-overlapping on mobile & desktop) */}

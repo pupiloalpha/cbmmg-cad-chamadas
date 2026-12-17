@@ -134,7 +134,7 @@ export const KPIGrid: React.FC<KPIGridProps> = ({ kpis, resumoRecursos, filtros,
   })();
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
       {/* 1. Total Ativas */}
       <button
         type="button"
