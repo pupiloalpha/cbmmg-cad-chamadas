@@ -48,9 +48,12 @@ const STORAGE_KEY_NATUREZAS = 'cbmmg_cad_naturezas_v1';
 const STORAGE_KEY_NATUREZAS_TS = 'cbmmg_cad_naturezas_ts';
 const STORAGE_KEY_UNIDADES = 'cbmmg_cad_unidades_v1';
 const STORAGE_KEY_UNIDADES_TS = 'cbmmg_cad_unidades_ts';
+const STORAGE_KEY_VERSAO_ATIVOS = 'cbmmg_cad_ativos_versao';
 
 // Expiração automática de dados operacionais em cache no navegador (12 horas)
 const CACHE_OPERACIONAL_TTL_MS = 12 * 3600 * 1000;
+// Expiração das tabelas auxiliares (6 horas conforme Manual CBMMG)
+const CACHE_AUX_TTL_MS = 6 * 3600 * 1000;
 
 // Regras de Ouro do Manual CAD CBMMG
 const INTERVALO_MINIMO_LEITURA_MS = 30 * 1000; // Regra 3: Mínimo 30 segundos (evita HTTP 429)
@@ -327,8 +330,7 @@ export function limparCacheOperacionalLocal(): void {
   limparChavesPesadasLegadasLocalStorage();
   safeLocalStorageRemove(STORAGE_KEY_ULTIMA_SYNC);
   safeLocalStorageRemove(STORAGE_KEY_REFERENCIA_DADOS);
-  safeLocalStorageRemove('cbmmg_cad_proxy_url');
-  safeLocalStorageRemove('cbmmg_cad_api_token');
+  safeLocalStorageRemove(STORAGE_KEY_VERSAO_ATIVOS);
   void idbDelete(STORAGE_KEY_CHAMADAS);
   void idbDelete(STORAGE_KEY_RECURSOS);
 }
@@ -948,7 +950,7 @@ export async function sincronizarCatalogosAuxiliares(forcar = false): Promise<{ 
     const agora = Date.now();
     const catSalvoStr = localStorage.getItem(STORAGE_KEY_CATALOGOS);
     const catTs = Number(localStorage.getItem(STORAGE_KEY_CATALOGOS_TS) || '0');
-    const expirado = !catTs || agora - catTs > 6 * 3600 * 1000;
+    const expirado = !catTs || agora - catTs > CACHE_AUX_TTL_MS;
 
     // Se já carregado dentro da janela de 6h e não forçar, usa o cache local
     if (!forcar && catSalvoStr && !expirado) {
@@ -957,7 +959,7 @@ export async function sincronizarCatalogosAuxiliares(forcar = false): Promise<{ 
     }
 
     const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 10000);
+    const t = setTimeout(() => controller.abort(), 15000);
     let res: Response;
     try {
       res = await fetch('/api/cbm/codigos', {
@@ -966,10 +968,6 @@ export async function sincronizarCatalogosAuxiliares(forcar = false): Promise<{ 
       });
     } finally {
       clearTimeout(t);
-    }
-
-    if (res.status === 403) {
-      return { sucesso: false, renovado: false, dados: DICIONARIO_SIGLAS };
     }
 
     if (res.ok) {
@@ -1052,15 +1050,12 @@ export async function sincronizarTabelaNaturezas(
       } finally {
         clearTimeout(t);
       }
-      if (res.status === 403) {
-        return { sucesso: false, renovado: false, total: mapaNaturezasPorId.size, fonte: 'Bloqueio Geográfico (BR)' };
-      }
       if (res.ok) {
         const data = await res.json();
         const itens = data?.dados?.dados?.value || data?.dados?.value || data?.dados || data;
         if (Array.isArray(itens) && itens.length > 0) {
           listaExtraida = itens;
-          fonteObtida = data?.fonte || '/api/cbm/naturezas (Gateway Seguro)';
+          fonteObtida = data?.fonte || 'API Oficial CBMMG';
         }
       }
     } catch {
@@ -1148,15 +1143,12 @@ export async function sincronizarTabelaUnidadesServico(
       } finally {
         clearTimeout(t);
       }
-      if (res.status === 403) {
-        return { sucesso: false, renovado: false, total: mapaUnidadesPorId.size, fonte: 'Bloqueio Geográfico (BR)' };
-      }
       if (res.ok) {
         const data = await res.json();
         const itens = data?.dados?.dados?.value || data?.dados?.value || data?.dados || data;
         if (Array.isArray(itens) && itens.length > 0) {
           listaExtraida = itens;
-          fonteObtida = data?.fonte || '/api/cbm/unidades-servico (Gateway Seguro)';
+          fonteObtida = data?.fonte || 'API Oficial CBMMG';
         }
       }
     } catch {
@@ -1193,27 +1185,35 @@ export async function carregarTodasTabelasAuxiliares(forcar = true): Promise<{
   fonte: string;
   mensagem: string;
 }> {
-  const [resNat, resUn, resCod] = await Promise.all([
-    sincronizarTabelaNaturezas(forcar),
-    sincronizarTabelaUnidadesServico(forcar),
-    sincronizarCatalogosAuxiliares(forcar),
-  ]);
+  // Carrega sequencialmente (uma chamada por vez) conforme Manual de Integração CBMMG
+  const resNat = await sincronizarTabelaNaturezas(forcar);
+  const resUn = await sincronizarTabelaUnidadesServico(forcar);
+  const resCod = await sincronizarCatalogosAuxiliares(forcar);
   const sucesso = resNat.sucesso || resUn.sucesso || resCod.sucesso;
   return {
     sucesso,
     totalNaturezas: resNat.total || mapaNaturezasPorId.size,
     totalUnidades: resUn.total || mapaUnidadesPorId.size,
     codigos: resCod.dados,
-    fonte: resNat.fonte || 'Proxy CAD',
+    fonte: resNat.fonte || 'API Oficial CBMMG',
     mensagem: `Tabelas auxiliares sincronizadas! ${resNat.total || mapaNaturezasPorId.size} naturezas e ${resUn.total || mapaUnidadesPorId.size} unidades CBMMG carregadas.`,
   };
+}
+
+function tabelaAuxiliarExpirada(chaveTs: string): boolean {
+  try {
+    const ts = Number(localStorage.getItem(chaveTs) || '0');
+    return !ts || Date.now() - ts > CACHE_AUX_TTL_MS;
+  } catch {
+    return false;
+  }
 }
 
 // ==========================================
 // CONSUMO DE /ativos COM CADÊNCIA DE 10 MINUTOS (≥ 30S)
 // ==========================================
 
-export async function sincronizarProxyReverso(
+export async function sincronizarChamadasAtivas(
   forcar = false
 ): Promise<{
   sucesso: boolean;
@@ -1233,17 +1233,33 @@ export async function sincronizarProxyReverso(
     const recursosExistentes = carregarRecursosArmazenados();
     return {
       sucesso: true,
-      mensagem: `Aguarde ${restante}s para nova requisição direta (Regra do Manual: intervalo ≥30s). Exibindo dados locais.`,
+      mensagem: `Aguarde ${restante}s para nova leitura (intervalo mínimo ≥30s). Exibindo dados locais.`,
       dados: existentes,
       recursos: recursosExistentes,
       total: existentes.length,
     };
   }
 
+  // Envia ?versao= somente quando já temos cache real em memória/IndexedDB
+  let versaoLocal: string | null = null;
+  if (!forcar && cacheMemoriaChamadas && cacheMemoriaChamadas.length > 0 && cacheMemoriaRecursos && cacheMemoriaRecursos.length > 0) {
+    try {
+      versaoLocal = localStorage.getItem(STORAGE_KEY_VERSAO_ATIVOS);
+    } catch {
+      versaoLocal = null;
+    }
+  }
+
+  const urlSync = versaoLocal
+    ? `/api/cbm/sync?versao=${encodeURIComponent(versaoLocal)}`
+    : '/api/cbm/sync';
+
   let jsonResposta: any = null;
-  let fonteUtilizada = 'Gateway Seguro (/api/cbm/sync)';
-  let bloqueadoGeoMensagem: string | null = null;
+  let novaVersaoServidor: string | null = null;
+  let semAlteracao = false;
+  let fonteUtilizada = 'API Oficial CBMMG';
   let erroGatewayDetalhe: string | null = null;
+  let erroCredencialMensagem: string | null = null;
   let rateLimitResposta: {
     sucesso: boolean;
     mensagem: string;
@@ -1256,21 +1272,21 @@ export async function sincronizarProxyReverso(
   const timeout = setTimeout(() => controller.abort(), 30000);
 
   try {
-    const resBackend = await fetch('/api/cbm/sync', {
+    const resBackend = await fetch(urlSync, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
 
-    if (resBackend.status === 403) {
-      let msg = 'Acesso restrito ao território brasileiro (BR).';
+    if (resBackend.status === 401) {
+      let msg = 'Credencial inválida (HTTP 401). Verifique o Secret CBM_API_TOKEN.';
       try {
         const errData = await resBackend.json();
-        if (errData?.mensagem) msg = errData.mensagem;
+        if (errData?.aviso || errData?.mensagem) msg = errData.aviso || errData.mensagem;
       } catch {
-        // mantém mensagem padrão
+        // mantém padrão
       }
-      bloqueadoGeoMensagem = msg;
+      erroCredencialMensagem = msg;
     } else if (resBackend.status === 429) {
       let msgRate =
         'HTTP 429 (Rate Limit): Aguardando próxima janela de atualização. Mantendo ocorrências em cache.';
@@ -1300,36 +1316,57 @@ export async function sincronizarProxyReverso(
         data = null;
       }
 
-      if (resBackend.ok && data?.sucesso && data?.dados) {
-        jsonResposta = data.dados;
-        fonteUtilizada = data.fonte || 'Gateway Seguro (/api/cbm/sync)';
-        ultimoAcessoAtivosMs = Date.now();
+      if (resBackend.ok && data?.sucesso) {
+        fonteUtilizada = data.fonte || 'API Oficial CBMMG';
+        novaVersaoServidor = typeof data.versao === 'string' ? data.versao : null;
+        if (data.semAlteracao) {
+          semAlteracao = true;
+          ultimoAcessoAtivosMs = Date.now();
+        } else if (data.dados) {
+          jsonResposta = data.dados;
+          ultimoAcessoAtivosMs = Date.now();
+        } else {
+          erroGatewayDetalhe = 'Resposta da API sem dados operacionais.';
+        }
       } else {
         const detalhe = data?.aviso || data?.mensagem;
         erroGatewayDetalhe = detalhe
           ? `${detalhe} (HTTP ${resBackend.status})`
-          : `Gateway retornou HTTP ${resBackend.status}.`;
+          : `Servidor retornou HTTP ${resBackend.status}.`;
       }
     }
   } catch (err: any) {
     if (err?.name === 'AbortError') {
-      erroGatewayDetalhe = 'Tempo limite excedido (30s) ao aguardar resposta do gateway (/api/cbm/sync).';
+      erroGatewayDetalhe = 'Tempo limite excedido (30s) ao aguardar resposta da API.';
     } else {
-      erroGatewayDetalhe = 'Falha de rede ao consultar o gateway (/api/cbm/sync).';
+      erroGatewayDetalhe = 'Falha de rede ao consultar o servidor.';
     }
   } finally {
     clearTimeout(timeout);
   }
 
-  if (bloqueadoGeoMensagem) {
+  if (erroCredencialMensagem) {
     return {
       sucesso: false,
-      mensagem: bloqueadoGeoMensagem,
+      mensagem: erroCredencialMensagem,
     };
   }
 
   if (rateLimitResposta) {
     return rateLimitResposta;
+  }
+
+  if (semAlteracao) {
+    if (!cacheMemoriaChamadas) await hidratarCacheOperacionalLocal();
+    const existentes = carregarChamadasArmazenadas();
+    const recursosExistentes = carregarRecursosArmazenados();
+    return {
+      sucesso: true,
+      mensagem: `Dados já estão atualizados (${existentes.length} chamadas e ${recursosExistentes.length} recursos).`,
+      dados: existentes,
+      recursos: recursosExistentes,
+      total: existentes.length,
+    };
   }
 
   if (!jsonResposta) {
@@ -1340,7 +1377,7 @@ export async function sincronizarProxyReverso(
       sucesso: false,
       mensagem: erroGatewayDetalhe
         ? `${erroGatewayDetalhe} Mantendo ${existentes.length} chamadas em cache local.`
-        : `Não foi possível sincronizar pelo gateway seguro (/api/cbm/sync). Mantendo ${existentes.length} chamadas em cache local.`,
+        : `Não foi possível sincronizar com a API oficial. Mantendo ${existentes.length} chamadas em cache local.`,
       dados: existentes,
       recursos: recursosExistentes,
       total: existentes.length,
@@ -1354,18 +1391,22 @@ export async function sincronizarProxyReverso(
     const existentes = carregarChamadasArmazenadas();
     return {
       sucesso: false,
-      mensagem: `Proxy conectado, porém o envelope retornou 0 ocorrências ativas no momento.`,
+      mensagem: 'API conectada, porém o envelope retornou 0 ocorrências ativas no momento.',
       dados: existentes,
       total: existentes.length,
     };
   }
 
-  // Renova tabela oficial de naturezas CAD (2.245 registros), unidades de serviço CBMMG e catálogos auxiliares
-  await Promise.all([
-    sincronizarTabelaNaturezas(false),
-    sincronizarTabelaUnidadesServico(false),
-  ]);
-  sincronizarCatalogosAuxiliares().catch(() => {});
+  // Renova tabelas auxiliares sequencialmente apenas se o cache de 6h expirou
+  if (tabelaAuxiliarExpirada(STORAGE_KEY_NATUREZAS_TS)) {
+    await sincronizarTabelaNaturezas(false);
+  }
+  if (tabelaAuxiliarExpirada(STORAGE_KEY_UNIDADES_TS)) {
+    await sincronizarTabelaUnidadesServico(false);
+  }
+  if (tabelaAuxiliarExpirada(STORAGE_KEY_CATALOGOS_TS)) {
+    await sincronizarCatalogosAuxiliares(false);
+  }
 
   // Extrair e persistir base completa de recursos ativos (viaturas + BM + brigadistas) antes das chamadas para cruzamento por idRecurso
   const recursosBrutos = extrairRecursosDeJson(jsonResposta);
@@ -1391,10 +1432,13 @@ export async function sincronizarProxyReverso(
     enriquecerChamada(item, refDadosMs, mapaRecursosPorId)
   );
   salvarChamadasArmazenadas(enriquecidas);
+  if (novaVersaoServidor) {
+    safeLocalStorageSet(STORAGE_KEY_VERSAO_ATIVOS, novaVersaoServidor);
+  }
 
   return {
     sucesso: true,
-    mensagem: `Conectado com sucesso via ${fonteUtilizada}! ${enriquecidas.length} chamadas e ${recursosNormalizados.length} recursos sincronizados.`,
+    mensagem: `Sincronizado via ${fonteUtilizada}: ${enriquecidas.length} chamadas e ${recursosNormalizados.length} recursos.`,
     dados: enriquecidas,
     recursos: recursosNormalizados,
     total: enriquecidas.length,

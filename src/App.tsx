@@ -11,7 +11,7 @@ import {
   calcularKPIs,
   calcularResumoRecursosBase,
   obterUltimaSync,
-  sincronizarProxyReverso,
+  sincronizarChamadasAtivas,
   sincronizarTabelaNaturezas,
   sincronizarTabelaUnidadesServico,
   normalizarChamadaSids,
@@ -129,11 +129,11 @@ export default function App() {
     setTimeout(() => setToastNotificacao(null), 5000);
   };
 
-  // Sincronização centralizada via Gateway Seguro (/api/cbm/sync)
-  const executarSincronizacaoProxy = async (forcar = false) => {
+  // Sincronização centralizada com a API oficial CBMMG (/api/cbm/sync)
+  const executarSincronizacao = async (forcar = false) => {
     setIsSyncing(true);
     try {
-      const res = await sincronizarProxyReverso(forcar);
+      const res = await sincronizarChamadasAtivas(forcar);
       if (res.recursos && res.recursos.length > 0) {
         setRecursosBase(res.recursos);
       }
@@ -170,12 +170,11 @@ export default function App() {
         setRecursosBase(recursosIniciais);
       }
 
-      // Carrega tabelas oficiais de naturezas e unidades de serviço do CAD
-      Promise.all([
-        sincronizarTabelaNaturezas(false),
-        sincronizarTabelaUnidadesServico(false),
-      ])
-        .then(([resNat, resUn]) => {
+      // Carrega tabelas oficiais de naturezas e unidades de serviço sequencialmente
+      (async () => {
+        try {
+          const resNat = await sincronizarTabelaNaturezas(false);
+          const resUn = await sincronizarTabelaUnidadesServico(false);
           if (!ativo) return;
           if ((resNat.sucesso && resNat.total > 0) || (resUn.sucesso && resUn.total > 0)) {
             setNaturezasVersion((v) => v + 1);
@@ -191,11 +190,13 @@ export default function App() {
               return atualizados;
             });
           }
-        })
-        .catch(() => {});
+        } catch {
+          // Mantém dados em memória/cache local
+        }
+      })();
 
-      // Dispara leitura das chamadas ativas via proxy reverso
-      executarSincronizacaoProxy(false);
+      // Dispara leitura das chamadas ativas na API oficial
+      executarSincronizacao(false);
     })();
 
     return () => {
@@ -210,7 +211,7 @@ export default function App() {
     const timer = setInterval(() => {
       setSegundosRestantes((prev) => {
         if (prev <= 1) {
-          executarSincronizacaoProxy(false);
+          executarSincronizacao(false);
           return INTERVALO_REFRESH_SEGUNDOS;
         }
         return prev - 1;
@@ -250,7 +251,7 @@ export default function App() {
 
   // Disparar sincronização manual
   const handleTriggerSync = async () => {
-    await executarSincronizacaoProxy(false);
+    await executarSincronizacao(false);
   };
 
   const handleResetData = (novasChamadas: ChamadaAtiva[]) => {

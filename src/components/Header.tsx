@@ -62,8 +62,8 @@ export const Header: React.FC<HeaderProps> = ({
               </h1>
               <span
                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400"
-                title={`Gateway Seguro Ativo • ${totalChamadas} chamadas ativas (6 COBs + CEB)`}
-                aria-label="Servidor CAD conectado"
+                title={`API Oficial CBMMG • ${totalChamadas} chamadas ativas (6 COBs + CEB)`}
+                aria-label="API oficial CAD conectada"
               >
                 <Server className="w-3 h-3" />
                 <span className="text-[10px] font-mono font-semibold text-emerald-800 dark:text-emerald-300 hidden sm:inline tabular-nums">

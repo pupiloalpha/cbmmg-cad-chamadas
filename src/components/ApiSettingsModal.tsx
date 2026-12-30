@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   carregarTodasTabelasAuxiliares,
   obterTotalNaturezasOficiaisCarregadas,
@@ -13,11 +13,11 @@ import {
   RotateCcw,
   X,
   Lock,
-  Radio,
   BookOpen,
   Database,
   RefreshCw,
   Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface ApiSettingsModalProps {
@@ -26,6 +26,13 @@ interface ApiSettingsModalProps {
   onResetData: (chamadas: ChamadaAtiva[]) => void;
   ultimaSync: string;
   onAuxiliaresUpdated?: () => void;
+}
+
+interface StatusServidor {
+  tokenConfigurado: boolean;
+  tokenInvalido: boolean;
+  totalChamadasEmCache: number;
+  totalRecursosEmCache: number;
 }
 
 export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
@@ -37,10 +44,31 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
 }) => {
   const [carregandoAuxiliares, setCarregandoAuxiliares] = useState(false);
   const [statusAuxiliares, setStatusAuxiliares] = useState<string | null>(null);
+  const [statusServidor, setStatusServidor] = useState<StatusServidor | null>(null);
   const [cacheLimpoMsg, setCacheLimpoMsg] = useState(false);
   const [totalNaturezas, setTotalNaturezas] = useState(() => obterTotalNaturezasOficiaisCarregadas());
   const [totalUnidades, setTotalUnidades] = useState(() => obterTotalUnidadesOficiaisCarregadas());
   const [confirmandoReset, setConfirmandoReset] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let ativo = true;
+    fetch('/api/cbm/status', { headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!ativo || !data?.sucesso) return;
+        setStatusServidor({
+          tokenConfigurado: Boolean(data.tokenConfigurado),
+          tokenInvalido: Boolean(data.tokenInvalido),
+          totalChamadasEmCache: Number(data.totalChamadasEmCache || 0),
+          totalRecursosEmCache: Number(data.totalRecursosEmCache || 0),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -57,7 +85,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
           `Tabelas auxiliares carregadas: ${res.totalNaturezas} naturezas CAD, ${res.totalUnidades} unidades CBMMG e dicionários operacionais atualizados.`
         );
       } else {
-        setStatusAuxiliares(`Não foi possível obter as tabelas via gateway. O catálogo local continua em uso.`);
+        setStatusAuxiliares('Não foi possível obter as tabelas da API oficial. O catálogo local continua em uso.');
       }
     } catch (err: any) {
       setStatusAuxiliares(`Erro ao carregar tabelas auxiliares: ${err.message}`);
@@ -81,6 +109,15 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
     onClose();
   };
 
+  const tokenOk = statusServidor ? statusServidor.tokenConfigurado && !statusServidor.tokenInvalido : true;
+  const subtituloStatus = !statusServidor
+    ? 'Verificando conexão...'
+    : !statusServidor.tokenConfigurado
+      ? 'Configure CBM_API_TOKEN em Settings → Secrets'
+      : statusServidor.tokenInvalido
+        ? 'Token recusado (HTTP 401) • Revise CBM_API_TOKEN'
+        : `${statusServidor.totalChamadasEmCache} chamadas · ${statusServidor.totalRecursosEmCache} recursos em cache`;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in">
       <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
@@ -93,16 +130,17 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
               className="w-8 h-8 object-contain shrink-0"
             />
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-wide">
                 Configurações da API CAD CBMMG
               </h3>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                Gateway Seguro, Privacidade LGPD e Tabelas Auxiliares
+                Conexão Oficial, Cache Local e Tabelas Auxiliares
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
+            aria-label="Fechar configurações"
             className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -112,78 +150,90 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
         {/* Scrollable Body */}
         <div className="p-5 space-y-4 text-xs font-sans overflow-y-auto">
           {/* Information Banner */}
-          <div className="bg-gradient-to-r from-emerald-50 via-slate-50 to-white dark:from-emerald-950/40 dark:via-slate-950 dark:to-slate-950 border border-emerald-200 dark:border-emerald-900/60 p-3.5 rounded-xl space-y-2 text-slate-700 dark:text-slate-300">
-            <div className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 text-xs">
+          <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 p-3.5 rounded-xl space-y-2 text-slate-700 dark:text-slate-300">
+            <div className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 text-xs">
               <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Arquitetura Blindada e Conformidade CAD CBMMG</span>
+              <span>Integração Direta Conforme Manual CBMMG</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-              <div className="bg-white dark:bg-slate-900/80 p-2 rounded-lg border border-slate-200 dark:border-slate-800">
-                <span className="font-semibold text-emerald-700 dark:text-emerald-300 block">Isolamento de Origem</span>
+              <div className="bg-white dark:bg-slate-900/80 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                <span className="font-semibold text-slate-900 dark:text-slate-100 block">Token Protegido</span>
                 <span className="text-slate-600 dark:text-slate-400">
-                  Credenciais e endereço da origem permanecem protegidos no servidor. O navegador consome apenas o gateway seguro.
+                  A credencial permanece apenas no servidor (Secret <code>CBM_API_TOKEN</code>), nunca no navegador.
                 </span>
               </div>
-              <div className="bg-white dark:bg-slate-900/80 p-2 rounded-lg border border-slate-200 dark:border-slate-800">
-                <span className="font-semibold text-emerald-700 dark:text-emerald-300 block">Sanitização & Cadência</span>
+              <div className="bg-white dark:bg-slate-900/80 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                <span className="font-semibold text-slate-900 dark:text-slate-100 block">Cadência & Privacidade</span>
                 <span className="text-slate-600 dark:text-slate-400">
-                  Dados pessoais de solicitantes são descartados na borda antes do cache compartilhado (ciclo 10 min / ≥30s).
+                  Chamadas seriais (≥6s global / ≥30s em <code>/ativos</code>), cache de 6h nos catálogos e sanitização LGPD.
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Read-Only Gateway Status */}
+          {/* Live Direct API Status */}
           <div className="p-3.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 shrink-0">
-                <Lock className="w-4 h-4" />
+              <div
+                className={`p-2 rounded-lg border shrink-0 ${
+                  tokenOk
+                    ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                    : 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-400'
+                }`}
+              >
+                {tokenOk ? <Lock className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
               </div>
               <div className="min-w-0">
-                <div className="text-slate-900 dark:text-slate-200 font-semibold">Gateway da API Fixo (Somente Borda)</div>
-                <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
-                  /api/cbm/* • Bloqueio geográfico BR ativo
+                <div className="text-slate-900 dark:text-slate-200 font-semibold">
+                  API Oficial CBMMG (Direto)
+                </div>
+                <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate tabular-nums">
+                  {subtituloStatus}
                 </div>
               </div>
             </div>
-            <span className="px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold uppercase shrink-0">
-              Protegido
+            <span
+              className={`text-[11px] font-semibold shrink-0 ${
+                tokenOk ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
+              }`}
+            >
+              {!statusServidor ? '...' : tokenOk ? 'Ativo' : 'Atenção'}
             </span>
           </div>
 
-          {/* Single Section: Tabelas Auxiliares */}
+          {/* Tabelas Auxiliares */}
           <div className="p-4 bg-slate-50 dark:bg-slate-950/90 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between text-slate-900 dark:text-slate-200">
               <div className="flex items-center gap-2">
                 <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="font-semibold text-sm">Tabelas Auxiliares do CAD</span>
               </div>
-              <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 flex items-center gap-1">
-                <Radio className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 animate-pulse" />
+              <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">
                 Sync: {new Date(ultimaSync).toLocaleTimeString('pt-BR')}
               </span>
             </div>
 
             <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-              Carrega via gateway seguro as tabelas oficiais de naturezas (<code>/api/cbm/naturezas</code>), unidades de serviço (<code>/api/cbm/unidades-servico</code>) e códigos operacionais (<code>/api/cbm/codigos</code>).
+              Carrega sequencialmente as tabelas oficiais de naturezas, unidades de serviço e dicionário de códigos (cache de 6h).
             </p>
 
             <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs">
                 <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                 <div>
-                  <div className="font-semibold text-slate-900 dark:text-slate-200">Tabelas Oficiais em Memória</div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Naturezas: <strong className="text-emerald-700 dark:text-emerald-400 font-mono">{totalNaturezas || 2245}</strong> • Unidades CBMMG: <strong className="text-emerald-700 dark:text-emerald-400 font-mono">{totalUnidades || 588}</strong>
+                  <div className="font-semibold text-slate-900 dark:text-slate-200">Tabelas em Memória</div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
+                    Naturezas: <strong className="text-emerald-700 dark:text-emerald-400 font-mono">{totalNaturezas || 2245}</strong>
+                    {' · '}
+                    Unidades CBMMG: <strong className="text-emerald-700 dark:text-emerald-400 font-mono">{totalUnidades || 588}</strong>
                   </div>
                 </div>
               </div>
 
-              {/* Botão Único de Carregar Tabelas Auxiliares */}
               <button
                 onClick={handleCarregarTabelasAuxiliares}
                 disabled={carregandoAuxiliares}
-                className="flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg font-semibold transition cursor-pointer shadow-md text-xs shrink-0"
+                className="flex items-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg font-semibold transition cursor-pointer text-xs shrink-0"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${carregandoAuxiliares ? 'animate-spin' : ''}`} />
                 <span>{carregandoAuxiliares ? 'Carregando...' : 'Atualizar Tabelas'}</span>
@@ -202,10 +252,10 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-300">
-                  Higiene de Dados em Estação Compartilhada
+                  Limpeza do Cache Offline (IndexedDB)
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  Remove imediatamente ocorrências e recursos salvos no navegador (TTL padrão: 12h).
+                  Remove ocorrências e recursos salvos localmente no navegador (TTL padrão: 12h).
                 </div>
               </div>
               <button

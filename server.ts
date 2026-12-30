@@ -22,18 +22,12 @@ app.use((req, res, next) => {
   next();
 });
 
-// Modo direto (recomendado pelo Manual CBMMG): usa CBM_API_TOKEN direto no backend contra a API oficial.
-// Modo fallback (proxy reverso): usado apenas quando CBM_API_TOKEN não estiver configurado nos Secrets.
+// Acesso direto oficial conforme Manual de Integração CBMMG (token exclusivamente no servidor)
 const CBM_API_TOKEN = (process.env.CBM_API_TOKEN || '').trim();
 const API_OFICIAL_URL = 'https://apicadbm.bombeiros.mg.gov.br';
-const PROXY_REVERSO_URL = (process.env.CBMMG_PROXY_URL || 'https://cobom-cad.duckdns.org').replace(/\/+$/, '');
-const ORIGIN_SECRET = (process.env.CBMMG_ORIGIN_SECRET || '').trim();
-
-const MODO_DIRETO = CBM_API_TOKEN.length > 0;
-const UPSTREAM_BASE_URL = MODO_DIRETO ? API_OFICIAL_URL : PROXY_REVERSO_URL;
 
 // Regras de espaçamento e cache conforme Manual de Integração CBMMG
-const INTERVALO_MINIMO_GLOBAL_MS = 6000; // ≥ 5s entre QUAISQUER chamadas somadas (margem de segurança: 6s)
+const INTERVALO_MINIMO_GLOBAL_MS = 6000; // ≥ 5s entre QUAISQUER chamadas somadas (margem: 6s)
 const INTERVALO_OPERACAO_MS = 30_000; // ≥ 30s para /ativos
 const CACHE_AUX_TTL_MS = 6 * 3600 * 1000; // 6h para /codigos e tabelas auxiliares
 const BACKOFF_503_MS = 120_000; // 120s quando controle de uso indisponível
@@ -41,16 +35,11 @@ const BACKOFF_TIMEOUT_MS = 60_000; // 60s após timeout/504 para evitar laço r�
 const BACKOFF_404_MS = 15 * 60 * 1000; // 15 min antes de reconsultar conjunto ausente
 
 function buildUpstreamHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
+  return {
     Accept: 'application/json',
     'User-Agent': 'CBMMG-CAD-Dashboard/1.0',
+    Authorization: `Bearer ${CBM_API_TOKEN}`,
   };
-  if (MODO_DIRETO) {
-    headers['Authorization'] = `Bearer ${CBM_API_TOKEN}`;
-  } else if (ORIGIN_SECRET) {
-    headers['X-Origin-Secret'] = ORIGIN_SECRET;
-  }
-  return headers;
 }
 
 function parseRetryAfterMs(headerVal: string | null): number {
@@ -79,27 +68,70 @@ function extrairVersaoAtivos(payload: any): string | null {
   return partes.length > 0 ? partes.join('|') : null;
 }
 
+function extrairContagensAtivos(payload: any): {
+  totalChamadas: number;
+  totalRecursos: number;
+} {
+  if (!payload || typeof payload !== 'object') {
+    return { totalChamadas: 0, totalRecursos: 0 };
+  }
+  const totalChamadas =
+    typeof payload.chamadas_ativas?.total === 'number'
+      ? payload.chamadas_ativas.total
+      : typeof payload.total === 'number'
+        ? payload.total
+        : 0;
+  const totalRecursos =
+    typeof payload.recursos_ativos?.total === 'number' ? payload.recursos_ativos.total : 0;
+  return { totalChamadas, totalRecursos };
+}
+
 let ultimoAcessoRemotoMs = 0;
 let ultimoAcessoAtivosMs = 0;
 let bloqueadoAteMs = 0;
 let tokenInvalido = false;
 const rotasAusentesAteMs = new Map<string, number>();
 
-// Fila serial global: garante UMA chamada por vez ao upstream (todas as rotas somadas)
+// Fila serial global: garante UMA chamada por vez à API oficial (todas as rotas somadas)
 let filaUpstream: Promise<unknown> = Promise.resolve();
 
 type ResultadoUpstream =
   | { ok: true; status: 200; data: any }
-  | { ok: false; status: number; motivo: 'token_invalido' | 'nao_encontrado' | 'rate_limit' | 'indisponivel' | 'timeout' | 'erro_rede' | 'erro_http'; mensagem: string; retryAfterSec?: number };
+  | {
+      ok: false;
+      status: number;
+      motivo:
+        | 'sem_token'
+        | 'token_invalido'
+        | 'nao_encontrado'
+        | 'rate_limit'
+        | 'indisponivel'
+        | 'timeout'
+        | 'erro_rede'
+        | 'erro_http';
+      mensagem: string;
+      retryAfterSec?: number;
+    };
 
 function executarRequisicaoUpstream(rota: string, timeoutMs: number): Promise<ResultadoUpstream> {
   const tarefa = async (): Promise<ResultadoUpstream> => {
+    if (!CBM_API_TOKEN) {
+      return {
+        ok: false,
+        status: 503,
+        motivo: 'sem_token',
+        mensagem:
+          'Token da API não configurado. Adicione CBM_API_TOKEN em Settings → Secrets e recarregue.',
+      };
+    }
+
     if (tokenInvalido) {
       return {
         ok: false,
         status: 401,
         motivo: 'token_invalido',
-        mensagem: 'Credencial inválida ou revogada (HTTP 401). Verifique o Secret CBM_API_TOKEN e reinicie o servidor.',
+        mensagem:
+          'Credencial inválida ou revogada (HTTP 401). Verifique o Secret CBM_API_TOKEN e reinicie o servidor.',
       };
     }
 
@@ -136,7 +168,7 @@ function executarRequisicaoUpstream(rota: string, timeoutMs: number): Promise<Re
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const resp = await fetch(`${UPSTREAM_BASE_URL}${rota}`, {
+      const resp = await fetch(`${API_OFICIAL_URL}${rota}`, {
         method: 'GET',
         headers: buildUpstreamHeaders(),
         signal: controller.signal,
@@ -148,13 +180,13 @@ function executarRequisicaoUpstream(rota: string, timeoutMs: number): Promise<Re
       }
 
       if (resp.status === 401) {
-        // Regra do Manual: pare imediatamente e não insista com o mesmo token
         tokenInvalido = true;
         return {
           ok: false,
           status: 401,
           motivo: 'token_invalido',
-          mensagem: 'Credencial inválida (HTTP 401). Verifique o Secret CBM_API_TOKEN (não insistindo com o mesmo token).',
+          mensagem:
+            'Credencial inválida (HTTP 401). Verifique o Secret CBM_API_TOKEN (não insistindo com o mesmo token).',
         };
       }
 
@@ -187,7 +219,8 @@ function executarRequisicaoUpstream(rota: string, timeoutMs: number): Promise<Re
           ok: false,
           status: 503,
           motivo: 'indisponivel',
-          mensagem: 'Controle de uso da API temporariamente indisponível (HTTP 503). Nova tentativa em 120s.',
+          mensagem:
+            'Controle de uso da API temporariamente indisponível (HTTP 503). Nova tentativa em 120s.',
         };
       }
 
@@ -197,7 +230,7 @@ function executarRequisicaoUpstream(rota: string, timeoutMs: number): Promise<Re
           ok: false,
           status: 504,
           motivo: 'timeout',
-          mensagem: 'Serviço de origem retornou HTTP 504 (tempo limite excedido). Nova tentativa em 60s.',
+          mensagem: 'API oficial retornou HTTP 504 (tempo limite excedido). Nova tentativa em 60s.',
         };
       }
 
@@ -205,7 +238,7 @@ function executarRequisicaoUpstream(rota: string, timeoutMs: number): Promise<Re
         ok: false,
         status: resp.status,
         motivo: 'erro_http',
-        mensagem: `Serviço de origem retornou HTTP ${resp.status}.`,
+        mensagem: `API oficial retornou HTTP ${resp.status}.`,
       };
     } catch (err: any) {
       const isTimeout = err?.name === 'AbortError';
@@ -217,8 +250,8 @@ function executarRequisicaoUpstream(rota: string, timeoutMs: number): Promise<Re
         status: isTimeout ? 504 : 502,
         motivo: isTimeout ? 'timeout' : 'erro_rede',
         mensagem: isTimeout
-          ? 'Tempo limite excedido ao consultar o servidor de origem.'
-          : 'Falha temporária de comunicação com a origem.',
+          ? 'Tempo limite excedido ao consultar a API oficial.'
+          : 'Falha temporária de comunicação com a API oficial.',
       };
     } finally {
       clearTimeout(timeout);
@@ -245,7 +278,7 @@ let cacheUnidadesTs = 0;
 let ultimaAtualizacao = new Date().toISOString();
 let inFlightSync: Promise<{ status: number; body: any }> | null = null;
 
-// Carregar snapshot sintético de contingência caso disponível (sem dados pessoais reais)
+// Snapshots locais de contingência (sem dados pessoais reais)
 try {
   const snapPath = path.resolve(__dirname, 'public/dados_cad.json');
   if (fs.existsSync(snapPath)) {
@@ -273,45 +306,25 @@ try {
   console.warn('Snapshot de unidades de serviço não carregado:', e);
 }
 
-// Rota de status do backend intermediário (sem expor segredos ou endereço da origem)
+// Status do backend (sem expor segredos)
 app.get('/api/cbm/status', (req, res) => {
+  const { totalChamadas, totalRecursos } = extrairContagensAtivos(cacheAtivos);
   res.json({
     sucesso: true,
-    servico: 'CBMMG CAD Gateway Seguro',
-    modoConexao: MODO_DIRETO ? 'direto' : 'proxy',
-    tokenConfigurado: MODO_DIRETO,
+    servico: 'CBMMG CAD API Oficial (Direto)',
+    tokenConfigurado: CBM_API_TOKEN.length > 0,
     tokenInvalido,
     ultimaAtualizacao,
+    versaoAtivos: cacheAtivosVersao,
     cacheAtivosPresente: !!cacheAtivos,
     cacheAtivosOrigemReal,
-    totalAtivosEmCache: cacheAtivos?.total || 0,
+    totalChamadasEmCache: totalChamadas,
+    totalRecursosEmCache: totalRecursos,
     timestamp: new Date().toISOString(),
   });
 });
 
-// Testar conexão com a origem (/codigos)
-app.get('/api/cbm/test-connection', async (req, res) => {
-  const result = await executarRequisicaoUpstream('/codigos', 10000);
-  if (result.ok) {
-    cacheCatalogos = result.data;
-    cacheCatalogosTs = Date.now();
-    return res.json({
-      sucesso: true,
-      modoConexao: MODO_DIRETO ? 'direto' : 'proxy',
-      mensagem: MODO_DIRETO
-        ? 'Conexão direta validada com sucesso na API oficial (HTTP 200).'
-        : 'Conexão validada com sucesso via proxy reverso (HTTP 200).',
-      dados: result.data,
-    });
-  }
-  return res.json({
-    sucesso: false,
-    modoConexao: MODO_DIRETO ? 'direto' : 'proxy',
-    mensagem: result.mensagem,
-  });
-});
-
-// Catálogo Oficial de Códigos (/codigos) — cache de 6h conforme Manual CBMMG
+// Catálogo Oficial de Códigos (/codigos) — cache de 6h
 app.get('/api/cbm/codigos', async (req, res) => {
   if (cacheCatalogos && Date.now() - cacheCatalogosTs < CACHE_AUX_TTL_MS) {
     return res.json(cacheCatalogos);
@@ -331,7 +344,7 @@ app.get('/api/cbm/codigos', async (req, res) => {
   });
 });
 
-// Catálogo Oficial de Naturezas (/dados-auxiliares/naturezas) — cache de 6h conforme Manual CBMMG
+// Catálogo Oficial de Naturezas (/dados-auxiliares/naturezas) — cache de 6h
 app.get('/api/cbm/naturezas', async (req, res) => {
   const agora = Date.now();
   if (cacheNaturezas && cacheNaturezasTs > 0 && agora - cacheNaturezasTs < CACHE_AUX_TTL_MS) {
@@ -349,7 +362,7 @@ app.get('/api/cbm/naturezas', async (req, res) => {
     cacheNaturezasTs = Date.now();
     return res.json({
       sucesso: true,
-      fonte: MODO_DIRETO ? 'API Oficial CBMMG (Direto)' : 'Gateway Seguro (/api/cbm/naturezas)',
+      fonte: 'API Oficial CBMMG',
       total: result.data.total || (result.data.dados?.value ? result.data.dados.value.length : 0),
       dados: result.data,
     });
@@ -370,7 +383,7 @@ app.get('/api/cbm/naturezas', async (req, res) => {
   });
 });
 
-// Catálogo Oficial de Unidades de Serviço (/dados-auxiliares/unidades-servico) — cache de 6h conforme Manual CBMMG
+// Catálogo Oficial de Unidades de Serviço (/dados-auxiliares/unidades-servico) — cache de 6h
 app.get('/api/cbm/unidades-servico', async (req, res) => {
   const agora = Date.now();
   if (cacheUnidadesServico && cacheUnidadesTs > 0 && agora - cacheUnidadesTs < CACHE_AUX_TTL_MS) {
@@ -388,7 +401,7 @@ app.get('/api/cbm/unidades-servico', async (req, res) => {
     cacheUnidadesTs = Date.now();
     return res.json({
       sucesso: true,
-      fonte: MODO_DIRETO ? 'API Oficial CBMMG (Direto)' : 'Gateway Seguro (/api/cbm/unidades-servico)',
+      fonte: 'API Oficial CBMMG',
       total: result.data.total || (result.data.dados?.value ? result.data.dados.value.length : 0),
       dados: result.data,
     });
@@ -409,18 +422,41 @@ app.get('/api/cbm/unidades-servico', async (req, res) => {
   });
 });
 
-// Sincronização /ativos com sanitização LGPD, fila serial global e espaçamento ≥ 30s
+// Sincronização /ativos com sanitização LGPD, fila serial global, espaçamento ≥ 30s e atalho ?versao=
 app.get('/api/cbm/sync', async (req, res) => {
-  const agora = Date.now();
+  const versaoCliente =
+    typeof req.query.versao === 'string' && req.query.versao.length > 0 && req.query.versao.length <= 200
+      ? req.query.versao
+      : null;
 
-  if (ultimoAcessoAtivosMs > 0 && agora - ultimoAcessoAtivosMs < INTERVALO_OPERACAO_MS && cacheAtivos && cacheAtivosOrigemReal) {
+  const responderComCache = (fonte: string, aviso?: string) => {
+    if (versaoCliente && cacheAtivosVersao && versaoCliente === cacheAtivosVersao && cacheAtivosOrigemReal) {
+      return res.json({
+        sucesso: true,
+        semAlteracao: true,
+        versao: cacheAtivosVersao,
+        fonte,
+        aviso,
+        atualizado_em: ultimaAtualizacao,
+      });
+    }
     return res.json({
       sucesso: true,
-      fonte: MODO_DIRETO ? 'API Oficial CBMMG (Cache ≥30s)' : 'Gateway Seguro (Cache Intermediário)',
-      aviso: 'Espaçamento de segurança ativo (≥30s). Dados servidos do cache intermediário.',
+      semAlteracao: false,
+      versao: cacheAtivosVersao,
+      fonte,
+      aviso,
       dados: cacheAtivos,
       atualizado_em: ultimaAtualizacao,
     });
+  };
+
+  const agora = Date.now();
+  if (ultimoAcessoAtivosMs > 0 && agora - ultimoAcessoAtivosMs < INTERVALO_OPERACAO_MS && cacheAtivos && cacheAtivosOrigemReal) {
+    return responderComCache(
+      'API Oficial CBMMG (Cache ≥30s)',
+      'Espaçamento de segurança ativo (≥30s). Dados mantidos sem nova chamada.'
+    );
   }
 
   if (!inFlightSync) {
@@ -440,16 +476,16 @@ app.get('/api/cbm/sync', async (req, res) => {
           status: 200,
           body: {
             sucesso: true,
-            fonte: MODO_DIRETO ? 'API Oficial CBMMG (Direto)' : 'Gateway Seguro (/api/cbm/sync)',
-            dados: cacheAtivos,
+            fonte: 'API Oficial CBMMG',
+            versao: cacheAtivosVersao,
             atualizado_em: ultimaAtualizacao,
           },
         };
       }
 
-      if (result.motivo === 'token_invalido') {
+      if (result.motivo === 'token_invalido' || result.motivo === 'sem_token') {
         return {
-          status: 401,
+          status: result.status,
           body: {
             sucesso: false,
             aviso: result.mensagem,
@@ -465,7 +501,7 @@ app.get('/api/cbm/sync', async (req, res) => {
               sucesso: true,
               fonte: 'Cache de Contingência (Rate Limit)',
               aviso: result.mensagem,
-              dados: cacheAtivos,
+              versao: cacheAtivosVersao,
               atualizado_em: ultimaAtualizacao,
             },
           };
@@ -486,7 +522,7 @@ app.get('/api/cbm/sync', async (req, res) => {
             sucesso: true,
             fonte: 'Cache de Contingência',
             aviso: `${result.mensagem} Mantendo cache intermediário.`,
-            dados: cacheAtivos,
+            versao: cacheAtivosVersao,
             atualizado_em: ultimaAtualizacao,
           },
         };
@@ -505,6 +541,9 @@ app.get('/api/cbm/sync', async (req, res) => {
   }
 
   const resultado = await inFlightSync;
+  if (resultado.status === 200 && resultado.body?.sucesso) {
+    return responderComCache(resultado.body.fonte, resultado.body.aviso);
+  }
   return res.status(resultado.status).json(resultado.body);
 });
 
@@ -528,7 +567,7 @@ async function startServer() {
 
   app.listen(port, '0.0.0.0', () => {
     console.log(
-      `[CBMMG CAD Dashboard] Servidor iniciado na porta ${port} (${MODO_DIRETO ? 'modo direto' : 'modo proxy'})`
+      `[CBMMG CAD Dashboard] Servidor iniciado na porta ${port} (${CBM_API_TOKEN ? 'API oficial direta' : 'sem CBM_API_TOKEN'})`
     );
   });
 }
